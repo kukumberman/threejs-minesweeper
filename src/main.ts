@@ -28,3 +28,7 @@ app.canvas.addEventListener("mousedown", (evt) => {
 app.canvas.addEventListener("mouseup", (evt) => {
   app.handleMouseUp(evt);
 });
+
+document.addEventListener("keydown", (evt) => {
+  app.handleKeyboard(evt);
+});
