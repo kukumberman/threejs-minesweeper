@@ -414,7 +414,7 @@ export default class App {
   private getCellIndexUnderMouse() {
     const x = Math.floor(this.mousePositionOverPlane01.x * this.service.Width);
     const y = Math.floor((1 - this.mousePositionOverPlane01.y) * this.service.Height);
-    const index = y * this.service.Height + x;
+    const index = y * this.service.Width + x;
     return index;
   }
 }
