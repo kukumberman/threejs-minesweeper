@@ -12,6 +12,7 @@ import * as ImGui from "./imgui-js/imgui";
 import { ImGuiInstance } from "./imgui/ImGuiInstance";
 import { mouse_button_map } from "./imgui/imgui_constants";
 import { ImguiPlane } from "./core/ImguiPlane";
+import { imguiMinesweeperGrid } from "./core/minesweeper/imgui";
 import { getEulerRotation, prettyEuler, prettyVector3 } from "./core/utils";
 import { WireframeFactory } from "./core/WireframeFactory";
 
@@ -561,6 +562,9 @@ export default class App {
     ImGui.Text(`Framerate: ${io.Framerate.toFixed(2)}`);
     ImGui.Text(`Framecount: ${ImGui.GetFrameCount()}`);
     ImGui.Text(`MousePos: (${io.MousePos.x}, ${io.MousePos.y})`);
+    ImGui.Text(`Vertices: ${io.MetricsRenderVertices}`);
+    ImGui.Text(`Indices: ${io.MetricsRenderIndices}`);
+    ImGui.Text(`Triangles: ${io.MetricsRenderIndices / 3}`);
 
     ImGui.BulletText("THREE");
     ImGui.Text(`Drawcalls: ${this.renderer.info.render.calls}`);
@@ -595,8 +599,77 @@ export default class App {
 
     ImGui.End();
 
+    this.drawImguiMinesweeperWindow();
+
     const color = ImGui.ColorConvertFloat4ToU32(new ImGui.ImVec4(1, 1, 1, 1));
     ImGui.GetForegroundDrawList().AddCircleFilled(io.MousePos, 5, color);
+  }
+
+  private drawImguiMinesweeperWindow() {
+    let windowFlags = 0;
+    windowFlags |= ImGui.WindowFlags.AlwaysAutoResize;
+
+    ImGui.Begin("Minesweeper", null, windowFlags);
+    ImGui.SliderInt("Width", (_ = this.imguiMinesweeperProps.Width) => (this.imguiMinesweeperProps.Width = _), 2, 20);
+    ImGui.SliderInt(
+      "Height",
+      (_ = this.imguiMinesweeperProps.Height) => (this.imguiMinesweeperProps.Height = _),
+      2,
+      20
+    );
+    ImGui.SliderInt(
+      "Bomb count",
+      (_ = this.imguiMinesweeperProps.BombCount) => (this.imguiMinesweeperProps.BombCount = _),
+      2,
+      20
+    );
+
+    ImGui.AlignTextToFramePadding();
+    ImGui.Text("Seed");
+    ImGui.SameLine();
+    const spacing = ImGui.GetStyle().ItemInnerSpacing.x;
+    ImGui.PushButtonRepeat(true);
+    if (ImGui.ArrowButton("##left", ImGui.ImGuiDir.Left)) {
+      this.imguiMinesweeperProps.Seed--;
+    }
+    ImGui.SameLine(0.0, spacing);
+    if (ImGui.ArrowButton("##right", ImGui.ImGuiDir.Right)) {
+      this.imguiMinesweeperProps.Seed++;
+    }
+    ImGui.PopButtonRepeat();
+    ImGui.SameLine();
+    ImGui.Text(`${this.imguiMinesweeperProps.Seed}`);
+
+    if (ImGui.Button("Start")) {
+      const { Width, Height, BombCount, Seed } = this.imguiMinesweeperProps;
+      this.service.StartGame(
+        {
+          Width,
+          Height,
+          BombCount,
+        },
+        Seed
+      );
+    }
+
+    ImGui.SameLine();
+    if (ImGui.Button("Restart")) {
+      this.imguiMinesweeperProps.Width = this.service.Width;
+      this.imguiMinesweeperProps.Height = this.service.Height;
+      this.imguiMinesweeperProps.BombCount = this.service.BombCount;
+      this.imguiMinesweeperProps.Seed = this.service.Seed;
+      this.service.Restart();
+    }
+
+    if (this.service.State === MinesweeperState.Defeat) {
+      ImGui.Text("Defeat");
+    } else if (this.service.State === MinesweeperState.Win) {
+      ImGui.Text("Win");
+    }
+
+    ImGui.Dummy(new ImGui.ImVec2(0, 10));
+    imguiMinesweeperGrid(this.service);
+    ImGui.End();
   }
 
   private updateShadedWireframeMode() {
