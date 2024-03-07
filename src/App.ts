@@ -13,6 +13,7 @@ import { ImGuiInstance } from "./imgui/ImGuiInstance";
 import { mouse_button_map } from "./imgui/imgui_constants";
 import { ImguiPlane } from "./core/ImguiPlane";
 import { getEulerRotation, prettyEuler, prettyVector3 } from "./core/utils";
+import { WireframeFactory } from "./core/WireframeFactory";
 
 type XRControllerEvent = {
   type: string;
@@ -60,6 +61,15 @@ export default class App {
     BombCount: 10,
     Seed: 0,
   };
+
+  // todo: display "Shading Mode" as enum
+  private shadedWireframe: boolean = false;
+  private shadedWireframeFactory = new WireframeFactory({
+    depthTest: true,
+    color: new THREE.Color(0, 0, 0),
+    transparent: true,
+    opacity: 0.5,
+  });
 
   public get canvas() {
     return this.renderer.domElement;
@@ -242,6 +252,8 @@ export default class App {
     this.createPlane();
     this.createControllers();
     this.createImguiPlane();
+
+    this.updateShadedWireframeMode();
   }
 
   private createSkybox() {
@@ -552,6 +564,9 @@ export default class App {
 
     ImGui.BulletText("THREE");
     ImGui.Text(`Drawcalls: ${this.renderer.info.render.calls}`);
+    ImGui.Text(`Frame: ${this.renderer.info.render.frame}`);
+    ImGui.Text(`Lines: ${this.renderer.info.render.lines}`);
+    ImGui.Text(`Points: ${this.renderer.info.render.points}`);
     ImGui.Text(`Triangles: ${this.renderer.info.render.triangles}`);
 
     if (/* this.renderer.xr.isPresenting */ true) {
@@ -573,10 +588,33 @@ export default class App {
       ImGui.Text(eulerAnglesStr);
     }
 
+    ImGui.BulletText("Shading Mode");
+    if (ImGui.Checkbox("Shaded Wireframe", (_ = this.shadedWireframe) => (this.shadedWireframe = _))) {
+      this.updateShadedWireframeMode();
+    }
+
     ImGui.End();
 
     const color = ImGui.ColorConvertFloat4ToU32(new ImGui.ImVec4(1, 1, 1, 1));
     ImGui.GetForegroundDrawList().AddCircleFilled(io.MousePos, 5, color);
+  }
+
+  private updateShadedWireframeMode() {
+    // todo: listen to scene hierarchy events (currently not supported)
+    if (this.shadedWireframe) {
+      this.scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.add(this.shadedWireframeFactory.create(obj.geometry));
+        }
+      });
+    } else {
+      this.scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          const wireframe = obj.getObjectByName(WireframeFactory.ObjectName);
+          wireframe?.removeFromParent();
+        }
+      });
+    }
   }
 }
 
