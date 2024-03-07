@@ -7,6 +7,12 @@ import { generateFontAtlas } from "./core/font";
 import skybox from "/Sky_Anime_03_Day_a.png";
 import vertexShader from "./shaders/base.vertex.glsl";
 import fragmentShader from "./shaders/minesweeper.fragment.glsl";
+import { minesweeperColors } from "./core/minesweeper/utils";
+import * as ImGui from "./imgui-js/imgui";
+import { ImGuiInstance } from "./imgui/ImGuiInstance";
+import { mouse_button_map } from "./imgui/imgui_constants";
+import { ImguiPlane } from "./core/ImguiPlane";
+import { getEulerRotation, prettyEuler, prettyVector3 } from "./core/utils";
 
 type XRControllerEvent = {
   type: string;
@@ -14,22 +20,12 @@ type XRControllerEvent = {
   data: XRInputSource;
 };
 
-const htmlColors = [
-  "",
-  "#0000FF", // 1
-  "#008000", // 2
-  "#FF0000", // 3
-  "#000080", // 4
-  "#800000", // 5
-  "#008080", // 6
-  "#000000", // 7
-  "#808080", // 8
-];
-
-const colors = htmlColors.map((hexStr) => {
-  const color = new THREE.Color(hexStr).convertLinearToSRGB();
-  return color;
-});
+type MinesweeperImGuiProps = {
+  Width: number;
+  Height: number;
+  BombCount: number;
+  Seed: number;
+};
 
 export default class App {
   private renderer!: THREE.WebGLRenderer;
@@ -44,6 +40,10 @@ export default class App {
   private readonly tempMatrix = new THREE.Matrix4();
   private readonly raycaster = new THREE.Raycaster();
 
+  private readonly raycastDistance = 2;
+  private readonly intersections = [] as THREE.Intersection[];
+  private intersection: THREE.Intersection | null = null;
+
   private readonly controllers: THREE.XRTargetRaySpace[] = [];
   private activeControllerIndex: number = 0;
   private interactivePlane!: THREE.Mesh;
@@ -52,19 +52,33 @@ export default class App {
 
   private service!: MinesweeperService;
 
+  private imguiPlane!: ImguiPlane;
+
+  private imguiMinesweeperProps: MinesweeperImGuiProps = {
+    Width: 16,
+    Height: 9,
+    BombCount: 10,
+    Seed: 0,
+  };
+
   public get canvas() {
     return this.renderer.domElement;
   }
 
+  public activeCamera() {
+    return this.renderer.xr.isPresenting ? this.renderer.xr.getCamera() : this.camera;
+  }
+
   public create(width: number, height: number, pixelRatio: number) {
+    const { Width, Height, BombCount, Seed } = this.imguiMinesweeperProps;
     this.service = new MinesweeperService();
     this.service.StartGame(
       {
-        Width: 9,
-        Height: 9,
-        BombCount: 6,
+        Width,
+        Height,
+        BombCount,
       },
-      0
+      Seed
     );
 
     this.clock = new THREE.Clock(false);
@@ -74,6 +88,8 @@ export default class App {
     this.renderer.setSize(width, height);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.xr.enabled = true;
+    this.renderer.xr.setFramebufferScaleFactor(1.0);
+    this.renderer.xr.setFoveation(1.0);
     this.renderer.xr.setReferenceSpaceType("local-floor");
     this.renderer.xr.addEventListener("sessionstart", this.onSessionStart.bind(this));
     this.renderer.xr.addEventListener("sessionend", this.onSessionEnd.bind(this));
@@ -114,18 +130,22 @@ export default class App {
 
   public handleMouseDown(evt: MouseEvent) {
     if (evt.button == 0) {
-      if (this.hasIntersection()) {
+      if (this.hasIntersectionWithMinesweeperPlane()) {
         this.service.RevealCell(this.getCellIndexUnderMouse());
       }
     } else if (evt.button == 2) {
-      if (this.hasIntersection()) {
+      if (this.hasIntersectionWithMinesweeperPlane()) {
         this.service.FlagCell(this.getCellIndexUnderMouse());
       }
     }
+
+    const io = ImGui.GetIO();
+    io.MouseDown[mouse_button_map[evt.button]] = true;
   }
 
   public handleMouseUp(evt: MouseEvent) {
-    //
+    const io = ImGui.GetIO();
+    io.MouseDown[mouse_button_map[evt.button]] = false;
   }
 
   public handleKeyboard(evt: KeyboardEvent) {
@@ -149,20 +169,56 @@ export default class App {
       this.raycaster.setFromCamera(this.mousePositionNdc, this.camera);
     }
 
-    const intersections = this.raycaster.intersectObject(this.interactivePlane, false);
+    this.intersections.length = 0;
+    this.raycaster.intersectObjects(
+      [this.interactivePlane, this.imguiPlane.getSceneObject()],
+      false,
+      this.intersections
+    );
 
-    if (intersections.length > 0 && intersections[0].distance < 2) {
-      const intersection = intersections[0];
-      const uv = intersection.uv!;
+    if (this.intersections.length > 0 && this.intersections[0].distance < this.raycastDistance) {
+      this.intersection = this.intersections[0];
+      const uv = this.intersection.uv!;
       this.mousePositionOverPlane01.set(uv.x, uv.y);
     } else {
+      this.intersection = null;
       this.mousePositionOverPlane01.set(-1, -1);
     }
 
+    if (ImGuiInstance.isReady) {
+      const flag = this.hasIntersectionWith(this.imguiPlane.getSceneObject());
+      if (flag) {
+        const x = this.mousePositionOverPlane01.x;
+        const y = 1 - this.mousePositionOverPlane01.y;
+        this.imguiPlane.setNormalizedMousePositionXY(x, y);
+      } else {
+        this.imguiPlane.setMousePositionXY(-1, -1);
+      }
+    }
+
+    if (this.renderer.xr.isPresenting) {
+      const imguiMesh = this.imguiPlane.getSceneObject();
+      const halfHeight = imguiMesh.geometry.parameters.height * 0.5;
+
+      const controller = this.controllers[1 - this.activeControllerIndex];
+      imguiMesh.position.copy(controller.position);
+      imguiMesh.rotation.copy(controller.rotation);
+
+      // test: middle bottom position of plane becames at controller origin
+      const tempVector = new THREE.Vector3();
+      tempVector.copy(imguiMesh.up).applyQuaternion(controller.quaternion);
+      tempVector.multiplyScalar(halfHeight);
+      imguiMesh.position.add(tempVector);
+    }
+
+    const flag = this.hasIntersectionWithMinesweeperPlane();
     const material = this.interactivePlane.material as THREE.ShaderMaterial;
     const uniform = material.uniforms["u_mousePosition01"];
-    uniform.value[0] = this.mousePositionOverPlane01.x;
-    uniform.value[1] = this.mousePositionOverPlane01.y;
+    uniform.value[0] = flag ? this.mousePositionOverPlane01.x : -1;
+    uniform.value[1] = flag ? this.mousePositionOverPlane01.y : -1;
+
+    const ms = this.clock.getElapsedTime() * 1000;
+    this.imguiPlane.render(ms);
   }
 
   private render() {
@@ -185,6 +241,7 @@ export default class App {
     this.createSkybox();
     this.createPlane();
     this.createControllers();
+    this.createImguiPlane();
   }
 
   private createSkybox() {
@@ -216,7 +273,6 @@ export default class App {
     });
 
     this.dataTexture = this.createTexture(width, height);
-    this.syncState();
 
     const fontAtlas = generateFontAtlas({
       font: "150px Verdana",
@@ -240,11 +296,13 @@ export default class App {
     fontTexture.magFilter = THREE.NearestFilter;
 
     const planeMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      side: THREE.DoubleSide,
       vertexShader: vertexShader,
       fragmentShader: fragmentShader,
       uniforms: {
         u_colors: {
-          value: colors,
+          value: minesweeperColors,
         },
         u_mousePosition01: {
           value: [0, 0],
@@ -275,14 +333,13 @@ export default class App {
         },
       },
     });
-    planeMaterial.transparent = true;
 
-    const cellSizeWorldUnits = 0.1;
-
-    const geometry = new THREE.PlaneGeometry(cellSizeWorldUnits * width, cellSizeWorldUnits * height);
+    const geometry = new THREE.PlaneGeometry(1, 1);
     this.interactivePlane = new THREE.Mesh(geometry, planeMaterial);
     this.interactivePlane.position.set(0, 1.6, -1);
     this.scene.add(this.interactivePlane);
+
+    this.syncState();
   }
 
   private createControllers() {
@@ -320,6 +377,23 @@ export default class App {
     });
   }
 
+  private async createImguiPlane() {
+    this.imguiPlane = new ImguiPlane();
+    this.imguiPlane.createMesh();
+
+    const imguiMesh = this.imguiPlane.getSceneObject();
+    imguiMesh.position.set(imguiMesh.geometry.parameters.width * 0.5, 1.6, -0.5);
+
+    this.scene.add(imguiMesh);
+
+    await ImGuiInstance.setup();
+
+    this.imguiPlane.init(this.imguiRenderFunction.bind(this));
+
+    // todo: temporary solution - "hide" secondary canvas on page
+    document.body.style.overflow = "hidden";
+  }
+
   private createTexture(width: number, height: number) {
     const size = width * height;
     const data = new Uint8Array(4 * size);
@@ -352,19 +426,28 @@ export default class App {
       this.activeControllerIndex = index;
       this.updateControllerRayVisibility();
     } else {
-      if (this.hasIntersection()) {
+      if (this.hasIntersectionWithMinesweeperPlane()) {
         this.service.RevealCell(this.getCellIndexUnderMouse());
         if (this.service.State === MinesweeperState.Defeat) {
           vibrate(controller, 1, 200);
         } else if (this.service.State === MinesweeperState.Win) {
           this.controllers.forEach((controller) => vibrate(controller, 0.5, 500));
         }
+      } else if (this.hasIntersectionWith(this.imguiPlane.getSceneObject())) {
+        this.imguiSetMouseDown(0, true);
       }
     }
   }
 
   private onSelectEnd(evt: XRControllerEvent) {
-    //
+    const controller = evt.target;
+    const index = controller.userData.index;
+
+    if (index === this.activeControllerIndex) {
+      if (this.hasIntersectionWith(this.imguiPlane.getSceneObject())) {
+        this.imguiSetMouseDown(0, false);
+      }
+    }
   }
 
   private onSqueezeStart(evt: XRControllerEvent) {
@@ -376,11 +459,21 @@ export default class App {
       this.updateControllerRayVisibility();
     } else {
       this.service.Restart();
+      if (this.hasIntersectionWith(this.imguiPlane.getSceneObject())) {
+        this.imguiSetMouseDown(2, true);
+      }
     }
   }
 
   private onSqueezeEnd(evt: XRControllerEvent) {
-    //
+    const controller = evt.target;
+    const index = controller.userData.index;
+
+    if (index == this.activeControllerIndex) {
+      if (this.hasIntersectionWith(this.imguiPlane.getSceneObject())) {
+        this.imguiSetMouseDown(2, false);
+      }
+    }
   }
 
   private onSessionStart() {
@@ -397,18 +490,35 @@ export default class App {
     this.interactivePlane.position.setY(this.camera.position.y);
   }
 
-  private hasIntersection() {
-    return (
-      this.mousePositionOverPlane01.x > 0 &&
-      this.mousePositionOverPlane01.x < 1 &&
-      this.mousePositionOverPlane01.y > 0 &&
-      this.mousePositionOverPlane01.y < 1
-    );
+  private hasIntersectionWith(object: THREE.Mesh) {
+    return this.intersection !== null && this.intersection.object === object;
+  }
+
+  private hasIntersectionWithMinesweeperPlane() {
+    return this.hasIntersectionWith(this.interactivePlane);
   }
 
   private syncState() {
-    fillColors(this.dataTexture.source.data.data, this.service);
-    this.dataTexture.needsUpdate = true;
+    const width = this.service.Width;
+    const height = this.service.Height;
+
+    const material = this.interactivePlane.material as THREE.ShaderMaterial;
+    const uniform = material.uniforms["u_gridSize"];
+    uniform.value[0] = width;
+    uniform.value[1] = height;
+
+    try {
+      fillColors(this.dataTexture.source.data.data, this.service);
+      this.dataTexture.needsUpdate = true;
+    } catch {
+      this.dataTexture = this.createTexture(width, height);
+      fillColors(this.dataTexture.source.data.data, this.service);
+      material.uniforms["u_runtimeTexture"].value = this.dataTexture;
+    }
+
+    const cellSizeWorldUnits = 0.1;
+    this.interactivePlane.scale.setX(cellSizeWorldUnits * this.service.Width);
+    this.interactivePlane.scale.setY(cellSizeWorldUnits * this.service.Height);
   }
 
   private getCellIndexUnderMouse() {
@@ -416,6 +526,57 @@ export default class App {
     const y = Math.floor((1 - this.mousePositionOverPlane01.y) * this.service.Height);
     const index = y * this.service.Width + x;
     return index;
+  }
+
+  private imguiSetMouseDown(index: number, value: boolean) {
+    const io = ImGui.GetIO();
+    io.MouseDown[mouse_button_map[index]] = value;
+  }
+
+  private imguiRenderFunction(instance: ImGuiInstance, time: number) {
+    const io = ImGui.GetIO();
+    let windowFlags = 0;
+    windowFlags |= ImGui.WindowFlags.AlwaysAutoResize;
+    windowFlags |= ImGui.WindowFlags.NoCollapse;
+
+    ImGui.SetNextWindowPos(new ImGui.ImVec2(0, 0), ImGui.Cond.Once);
+
+    ImGui.Begin("Title", null, windowFlags);
+
+    ImGui.BulletText("Imgui");
+    ImGui.Text(`Version: ${ImGui.GetVersion()}`);
+    ImGui.Text(`Time: ${(time / 1000).toFixed(1)} s`);
+    ImGui.Text(`Framerate: ${io.Framerate.toFixed(2)}`);
+    ImGui.Text(`Framecount: ${ImGui.GetFrameCount()}`);
+    ImGui.Text(`MousePos: (${io.MousePos.x}, ${io.MousePos.y})`);
+
+    ImGui.BulletText("THREE");
+    ImGui.Text(`Drawcalls: ${this.renderer.info.render.calls}`);
+    ImGui.Text(`Triangles: ${this.renderer.info.render.triangles}`);
+
+    if (/* this.renderer.xr.isPresenting */ true) {
+      const camera = this.activeCamera();
+      ImGui.BulletText("XR");
+      let foveation = this.renderer.xr.getFoveation() || 0;
+      if (foveation !== undefined) {
+        ImGui.Text("Foveation");
+        if (ImGui.SliderFloat("##Foveation", (value = foveation) => (foveation = value), 0, 1)) {
+          this.renderer.xr.setFoveation(foveation);
+        }
+      }
+      ImGui.Text("Camera");
+      ImGui.Text("Position");
+      ImGui.Text(prettyVector3(camera.position));
+      ImGui.Text("Rotation");
+      const euler = getEulerRotation(camera.quaternion, new THREE.Euler());
+      const eulerAnglesStr = prettyEuler(euler);
+      ImGui.Text(eulerAnglesStr);
+    }
+
+    ImGui.End();
+
+    const color = ImGui.ColorConvertFloat4ToU32(new ImGui.ImVec4(1, 1, 1, 1));
+    ImGui.GetForegroundDrawList().AddCircleFilled(io.MousePos, 5, color);
   }
 }
 

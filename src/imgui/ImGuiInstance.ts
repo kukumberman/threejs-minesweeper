@@ -2,10 +2,14 @@ import * as ImGui from "../imgui-js/imgui.js";
 import * as ImGui_Impl from "./imgui_custom_impl";
 import * as event_handlers from "./imgui_event_handlers";
 
+export type FrameRenderAction = (instance: ImGuiInstance, time: number) => void;
+
 export class ImGuiInstance {
   public static isReady: boolean = false;
   public static All: ImGuiInstance[] = [];
   public static Map: Map<string, ImGuiInstance> = new Map();
+
+  public renderFrame: FrameRenderAction | null = null;
 
   public readonly canvas: HTMLCanvasElement;
   public imguiContext: ImGui.ImGuiContext | null = null;
@@ -17,7 +21,7 @@ export class ImGuiInstance {
     [key: string]: any;
   };
 
-  constructor(private readonly frameRenderFunction: (instance: ImGuiInstance, time: number) => void) {
+  constructor() {
     this.canvas = document.createElement("canvas");
 
     this.events = {
@@ -86,11 +90,15 @@ export class ImGuiInstance {
       return;
     }
 
+    if (this.renderFrame === null) {
+      return;
+    }
+
     ImGui.SetCurrentContext(this.imguiContext);
 
     this.impl.NewFrame(time);
     ImGui.NewFrame();
-    this.frameRenderFunction(this, time);
+    this.renderFrame(this, time);
     ImGui.EndFrame();
     ImGui.Render();
 

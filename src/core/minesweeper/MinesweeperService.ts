@@ -22,6 +22,10 @@ export default class MinesweeperService implements IMinesweeperService {
     this.state = MinesweeperState.None;
   }
 
+  public get Seed() {
+    return this.seed;
+  }
+
   public get CellCount() {
     return this.cells.length;
   }

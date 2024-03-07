@@ -3,6 +3,7 @@ import { MinesweeperCell, MinesweeperGameSettings } from "./types";
 
 export default interface IMinesweeperService {
   CellAt(index: number): MinesweeperCell;
+  get Seed(): number;
   get CellCount(): number;
   get BombCount(): number;
   get Width(): number;
