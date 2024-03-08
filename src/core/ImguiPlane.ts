@@ -76,7 +76,7 @@ export class ImguiPlane {
     // @ts-ignore
     this.sceneObject.imguiPlane = this;
 
-    this.setDisplayPixelSize(this.imgui.totalWidth, this.imgui.totalHeight);
+    this.setDisplayArea(0, 0, this.imgui.totalWidth, this.imgui.totalHeight);
   }
 
   public render(ms: number) {
@@ -104,7 +104,7 @@ export class ImguiPlane {
     io.MousePos.y = y;
   }
 
-  public setDisplayPixelSize(width: number, height: number) {
+  public setDisplayArea(left: number, top: number, width: number, height: number) {
     // how many screen pixels fits into 1 world unit
     const resolution = 1000;
 
@@ -118,6 +118,11 @@ export class ImguiPlane {
       y: height / this.imgui.totalHeight,
     };
 
+    const offset = {
+      x: left / this.imgui.totalWidth,
+      y: top / this.imgui.totalHeight,
+    };
+
     const uvAttribute = this.sceneObject.geometry.getAttribute("uv");
 
     for (let i = 0; i < uvAttribute.count; i++) {
@@ -125,10 +130,16 @@ export class ImguiPlane {
       let y = this.originalUvBuffer.getY(i);
       x = x * uvMultiplier.x;
       y = 1 - (1 - y) * uvMultiplier.y;
+      x += offset.x;
+      y -= offset.y;
       uvAttribute.setXY(i, x, y);
     }
 
     this.sceneObject.scale.set(worldUnitsSize.x, worldUnitsSize.y, 1);
+  }
+
+  public setRenderSize(width: number, height: number) {
+    this.imgui.setSize(width, height);
   }
 }
 

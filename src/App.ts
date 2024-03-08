@@ -377,14 +377,17 @@ export default class App {
 
     this.imguiPlane = new ImguiPlane();
     this.imguiPlane.createMesh();
-    this.imguiPlane.setDisplayPixelSize(500, 500);
+    this.imguiPlane.setRenderSize(500, 500);
+    this.imguiPlane.setDisplayArea(0, 0, 500, 500);
 
     this.imguiPlane.position.set(this.imguiPlane.width * 0.5, 1.6, -0.5);
     this.scene.add(this.imguiPlane.getSceneObject());
 
     this.imguiPlaneTemp = new ImguiPlane();
     this.imguiPlaneTemp.createMesh();
-    this.imguiPlaneTemp.setDisplayPixelSize(300, 300);
+    this.imguiPlaneTemp.setRenderSize(300, 300);
+    this.imguiPlaneTemp.setDisplayArea(0, 0, 300, 300);
+
     this.imguiPlaneTemp.position.set(-0.5, 1.6, -0.5);
     this.scene.add(this.imguiPlaneTemp.getSceneObject());
 
