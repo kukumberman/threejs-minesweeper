@@ -6,6 +6,7 @@ export class ImguiPlane {
   protected readonly imgui: ImGuiInstance;
   private canvasTexture!: THREE.CanvasTexture;
   private sceneObject!: THREE.Mesh<THREE.PlaneGeometry>;
+  private originalUvBuffer!: THREE.BufferAttribute;
 
   constructor() {
     this.imgui = new ImGuiInstance().setSize(1280, 720);
@@ -15,6 +16,14 @@ export class ImguiPlane {
     return this.sceneObject;
   }
 
+  public get width() {
+    return this.sceneObject.scale.x;
+  }
+
+  public get height() {
+    return this.sceneObject.scale.y;
+  }
+
   public init(renderFrame: FrameRenderAction) {
     this.imgui.renderFrame = renderFrame;
     this.imgui.create();
@@ -22,35 +31,10 @@ export class ImguiPlane {
   }
 
   public createMesh() {
-    const visiblePixelSize = {
-      x: 500,
-      y: 500,
-    };
-
-    // how many screen pixels fits into 1 world unit
-    const resolution = 1000;
-
-    const worldUnitsSize = {
-      x: visiblePixelSize.x / resolution,
-      y: visiblePixelSize.y / resolution,
-    };
-
-    const uvMultiplier = {
-      x: visiblePixelSize.x / this.imgui.totalWidth,
-      y: visiblePixelSize.y / this.imgui.totalHeight,
-    };
-
     const segments = 2;
-    const geometry = new THREE.PlaneGeometry(worldUnitsSize.x, worldUnitsSize.y, segments, segments);
-    const uvAttribute = geometry.getAttribute("uv");
+    const geometry = new THREE.PlaneGeometry(1, 1, segments, segments);
 
-    for (let i = 0; i < uvAttribute.count; i++) {
-      let x = uvAttribute.getX(i);
-      let y = uvAttribute.getY(i);
-      x = x * uvMultiplier.x;
-      y = 1 - (1 - y) * uvMultiplier.y;
-      uvAttribute.setXY(i, x, y);
-    }
+    this.originalUvBuffer = geometry.getAttribute("uv").clone();
 
     this.canvasTexture = new THREE.CanvasTexture(this.imgui.canvas);
     this.canvasTexture.colorSpace = THREE.SRGBColorSpace;
@@ -62,6 +46,8 @@ export class ImguiPlane {
     });
 
     this.sceneObject = new THREE.Mesh(geometry, material);
+
+    this.setDisplayPixelSize(this.imgui.totalWidth, this.imgui.totalHeight);
   }
 
   public render(ms: number) {
@@ -79,6 +65,33 @@ export class ImguiPlane {
     const io = ImGui.GetIO();
     io.MousePos.x = x;
     io.MousePos.y = y;
+  }
+
+  public setDisplayPixelSize(width: number, height: number) {
+    // how many screen pixels fits into 1 world unit
+    const resolution = 1000;
+
+    const worldUnitsSize = {
+      x: width / resolution,
+      y: height / resolution,
+    };
+
+    const uvMultiplier = {
+      x: width / this.imgui.totalWidth,
+      y: height / this.imgui.totalHeight,
+    };
+
+    const uvAttribute = this.sceneObject.geometry.getAttribute("uv");
+
+    for (let i = 0; i < uvAttribute.count; i++) {
+      let x = this.originalUvBuffer.getX(i);
+      let y = this.originalUvBuffer.getY(i);
+      x = x * uvMultiplier.x;
+      y = 1 - (1 - y) * uvMultiplier.y;
+      uvAttribute.setXY(i, x, y);
+    }
+
+    this.sceneObject.scale.set(worldUnitsSize.x, worldUnitsSize.y, 1);
   }
 }
 

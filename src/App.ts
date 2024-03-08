@@ -209,7 +209,7 @@ export default class App {
 
     if (this.renderer.xr.isPresenting) {
       const imguiMesh = this.imguiPlane.getSceneObject();
-      const halfHeight = imguiMesh.geometry.parameters.height * 0.5;
+      const halfHeight = this.imguiPlane.height * 0.5;
 
       const controller = this.controllers[1 - this.activeControllerIndex];
       imguiMesh.position.copy(controller.position);
@@ -393,10 +393,10 @@ export default class App {
   private async createImguiPlane() {
     this.imguiPlane = new ImguiPlane();
     this.imguiPlane.createMesh();
+    this.imguiPlane.setDisplayPixelSize(500, 500);
 
     const imguiMesh = this.imguiPlane.getSceneObject();
-    imguiMesh.position.set(imguiMesh.geometry.parameters.width * 0.5, 1.6, -0.5);
-
+    imguiMesh.position.set(this.imguiPlane.width * 0.5, 1.6, -0.5);
     this.scene.add(imguiMesh);
 
     await ImGuiInstance.setup();
