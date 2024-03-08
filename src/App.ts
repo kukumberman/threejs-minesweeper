@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { GamepadWrapper, BUTTONS } from "gamepad-wrapper";
 import { VRButton } from "three/addons/webxr/VRButton.js";
 import { XRControllerModelFactory } from "three/examples/jsm/Addons.js";
 import MinesweeperService from "./core/minesweeper/MinesweeperService";
@@ -11,6 +12,7 @@ import { imguiMinesweeperGrid } from "./core/minesweeper/imgui";
 import { getEulerRotation, prettyEuler, prettyVector3 } from "./core/utils";
 import { WireframeFactory } from "./core/WireframeFactory";
 import { MinesweeperPlane } from "./core/minesweeper/MinesweeperPlane";
+import { FirstPersonLocomotion } from "./core/FirstPersonLocomotion";
 
 type XRControllerEvent = {
   type: string;
@@ -26,6 +28,11 @@ type MinesweeperImGuiProps = {
 };
 
 const RAYCAST_LAYER = 5;
+const CONFIG = {
+  axisThreshold: 1e-3,
+  moveSpeed: 2,
+  lookSpeed: 2,
+};
 
 export default class App {
   private renderer!: THREE.WebGLRenderer;
@@ -71,6 +78,14 @@ export default class App {
     opacity: 0.5,
   });
 
+  private standaloneGamepad: GamepadWrapper | null = null;
+  private firstPersonLocomotion!: FirstPersonLocomotion;
+
+  private velocity = new THREE.Vector3(0, 0, 0);
+  private angularVelocity = new THREE.Vector2();
+
+  private deltaTime = 0;
+
   public get canvas() {
     return this.renderer.domElement;
   }
@@ -110,6 +125,8 @@ export default class App {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x101010);
 
+    this.firstPersonLocomotion = new FirstPersonLocomotion(this.camera);
+
     this.setupScene();
 
     this.setMousePosition(0, 0);
@@ -118,6 +135,20 @@ export default class App {
   public mount(container: HTMLElement) {
     container.appendChild(this.renderer.domElement);
     container.appendChild(VRButton.createButton(this.renderer));
+
+    window.addEventListener("gamepadconnected", (evt) => {
+      if (this.standaloneGamepad === null) {
+        this.standaloneGamepad = new GamepadWrapper(evt.gamepad);
+      }
+    });
+
+    window.addEventListener("gamepaddisconnected", (evt) => {
+      if (this.standaloneGamepad !== null) {
+        if (evt.gamepad.index === this.standaloneGamepad.gamepad.index) {
+          this.standaloneGamepad = null;
+        }
+      }
+    });
   }
 
   public setSize(width: number, height: number) {
@@ -233,13 +264,94 @@ export default class App {
       plane.setNormalizedMousePositionXY(x, y);
     });
 
+    this.deltaTime = this.clock.getDelta();
+    const ms = this.clock.elapsedTime * 1000;
+
     // todo: performance problem, dont use CanvasTexture?
-    const ms = this.clock.getElapsedTime() * 1000;
     this.imguiPlane.render(ms);
 
     if (this.renderImguiTemp) {
       this.imguiPlaneTemp.render(ms);
     }
+
+    if (!this.renderer.xr.isPresenting && this.standaloneGamepad !== null) {
+      this.handleStandaloneGamepad(this.standaloneGamepad);
+    } else {
+      this.velocity.set(0, 0, 0);
+      this.angularVelocity.set(0, 0);
+    }
+
+    this.applyLocomotion();
+  }
+
+  private handleStandaloneGamepad(standaloneGamepad: GamepadWrapper) {
+    const gamepad = window.navigator.getGamepads()[standaloneGamepad.gamepad.index]!;
+
+    // @ts-ignore
+    standaloneGamepad._gamepad = gamepad;
+    standaloneGamepad.update();
+
+    const axis0 = standaloneGamepad.getAxisByIndex(0);
+    const axis1 = standaloneGamepad.getAxisByIndex(1);
+    const axis2 = standaloneGamepad.getAxisByIndex(2);
+    const axis3 = standaloneGamepad.getAxisByIndex(3);
+
+    const horizontal = Math.abs(axis0) > CONFIG.axisThreshold ? axis0 : 0;
+    const vertical = Math.abs(axis1) > CONFIG.axisThreshold ? axis1 : 0;
+    const yaw = Math.abs(axis2) > CONFIG.axisThreshold ? axis2 : 0;
+    const pitch = Math.abs(axis3) > CONFIG.axisThreshold ? axis3 : 0;
+
+    this.velocity.set(horizontal, 0, vertical);
+    if (this.velocity.length() > 1) {
+      this.velocity.normalize();
+    }
+    this.velocity.multiplyScalar(CONFIG.moveSpeed * this.deltaTime);
+
+    this.angularVelocity.set(pitch, yaw);
+    if (this.angularVelocity.length() > 1) {
+      this.angularVelocity.normalize();
+    }
+    this.angularVelocity.multiplyScalar(CONFIG.lookSpeed * this.deltaTime);
+
+    const triggerL = standaloneGamepad.getButtonValueByIndex(6);
+    const triggerR = standaloneGamepad.getButtonValueByIndex(7);
+    this.velocity.y = (-triggerL + triggerR) * CONFIG.moveSpeed * this.deltaTime;
+
+    if (standaloneGamepad.getButtonDown(BUTTONS.STANDARD.RC_BOTTOM)) {
+      this.processIntersectionWithImguiPlane((plane) => plane.setLeftMouseDown(true));
+
+      this.processIntersectionWithMinesweeperPlane(this.revealCellOnPlane.bind(this));
+    } else if (standaloneGamepad.getButtonUp(BUTTONS.STANDARD.RC_BOTTOM)) {
+      this.processIntersectionWithImguiPlane((plane) => plane.setLeftMouseDown(false));
+    }
+
+    if (standaloneGamepad.getButtonDown(BUTTONS.STANDARD.RC_RIGHT)) {
+      this.processIntersectionWithImguiPlane((plane) => plane.setRightMouseDown(true));
+
+      this.processIntersectionWithMinesweeperPlane((plane) =>
+        plane.service.FlagCell(this.getCellIndexUnderMouse(plane.service))
+      );
+    } else if (standaloneGamepad.getButtonUp(BUTTONS.STANDARD.RC_RIGHT)) {
+      this.processIntersectionWithImguiPlane((plane) => plane.setRightMouseDown(false));
+    }
+
+    if (standaloneGamepad.getButtonDown(BUTTONS.STANDARD.CC_RIGHT)) {
+      this.processIntersectionWithMinesweeperPlane((plane) => plane.service.Restart());
+    }
+
+    // todo: requires fix in package
+    if (standaloneGamepad.getButtonUp(BUTTONS.STANDARD.RC_TOP)) {
+      console.log("getButtonUp ONCE");
+      this.vibrateAllControllers(0.5, 500);
+    }
+  }
+
+  private applyLocomotion() {
+    this.firstPersonLocomotion.simulateHumanoid = true;
+    this.firstPersonLocomotion.moveForward(-1 * this.velocity.z);
+    this.firstPersonLocomotion.moveRight(this.velocity.x);
+    this.firstPersonLocomotion.moveUp(this.velocity.y);
+    this.firstPersonLocomotion.rotate(this.angularVelocity.x, this.angularVelocity.y);
   }
 
   private setCurrentIntersection(value: THREE.Intersection | null) {
@@ -659,6 +771,14 @@ export default class App {
 
   private vibrateAllControllers(intensity01: number, durationMs: number) {
     this.controllers.forEach((controller) => vibrate(controller, intensity01, durationMs));
+
+    const actuator = this.standaloneGamepad?.gamepad.vibrationActuator;
+    actuator?.playEffect("dual-rumble", {
+      startDelay: 0,
+      duration: durationMs,
+      weakMagnitude: intensity01,
+      strongMagnitude: intensity01,
+    });
   }
 }
 
@@ -690,6 +810,11 @@ function buildController(data: XRInputSource) {
 
 function vibrate(controller: any, intensity01: number, durationMs: number) {
   const gamepad = controller.userData.gamepad as Gamepad;
+
+  if (gamepad === undefined) {
+    return;
+  }
+
   const supportHaptic =
     "hapticActuators" in gamepad && gamepad.hapticActuators != null && gamepad.hapticActuators.length > 0;
 

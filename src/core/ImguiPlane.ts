@@ -90,6 +90,14 @@ export class ImguiPlane {
     io.MouseDown[mouse_button_map[index]] = value;
   }
 
+  public setLeftMouseDown(value: boolean) {
+    this.setMouseDown(0, value);
+  }
+
+  public setRightMouseDown(value: boolean) {
+    this.setMouseDown(2, value);
+  }
+
   public setNormalizedMousePositionXY(x01: number, y01: number) {
     ImGui.SetCurrentContext(this.imgui.imguiContext);
     const io = ImGui.GetIO();
