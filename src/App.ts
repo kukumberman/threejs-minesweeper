@@ -10,7 +10,6 @@ import fragmentShader from "./shaders/minesweeper.fragment.glsl";
 import { minesweeperColors } from "./core/minesweeper/utils";
 import * as ImGui from "./imgui-js/imgui";
 import { ImGuiInstance } from "./imgui/ImGuiInstance";
-import { mouse_button_map } from "./imgui/imgui_constants";
 import { ImguiPlane } from "./core/ImguiPlane";
 import { imguiMinesweeperGrid } from "./core/minesweeper/imgui";
 import { getEulerRotation, prettyEuler, prettyVector3 } from "./core/utils";
@@ -28,6 +27,8 @@ type MinesweeperImGuiProps = {
   BombCount: number;
   Seed: number;
 };
+
+const RAYCAST_LAYER = 5;
 
 export default class App {
   private renderer!: THREE.WebGLRenderer;
@@ -55,6 +56,7 @@ export default class App {
   private service!: MinesweeperService;
 
   private imguiPlane!: ImguiPlane;
+  private imguiPlaneTemp!: ImguiPlane;
 
   private imguiMinesweeperProps: MinesweeperImGuiProps = {
     Width: 16,
@@ -140,6 +142,10 @@ export default class App {
   }
 
   public handleMouseDown(evt: MouseEvent) {
+    if (this.renderer.xr.isPresenting) {
+      return;
+    }
+
     if (evt.button == 0) {
       if (this.hasIntersectionWithMinesweeperPlane()) {
         this.service.RevealCell(this.getCellIndexUnderMouse());
@@ -150,16 +156,26 @@ export default class App {
       }
     }
 
-    const io = ImGui.GetIO();
-    io.MouseDown[mouse_button_map[evt.button]] = true;
+    this.processIntersectionWithImguiPlane((imguiPlane) => {
+      imguiPlane.setMouseDown(evt.button, true);
+    });
   }
 
   public handleMouseUp(evt: MouseEvent) {
-    const io = ImGui.GetIO();
-    io.MouseDown[mouse_button_map[evt.button]] = false;
+    if (this.renderer.xr.isPresenting) {
+      return;
+    }
+
+    this.processIntersectionWithImguiPlane((imguiPlane) => {
+      imguiPlane.setMouseDown(evt.button, false);
+    });
   }
 
   public handleKeyboard(evt: KeyboardEvent) {
+    if (this.renderer.xr.isPresenting) {
+      return;
+    }
+
     if (evt.code === "KeyR") {
       this.service.Restart();
     }
@@ -181,32 +197,27 @@ export default class App {
     }
 
     this.intersections.length = 0;
-    this.raycaster.intersectObjects(
-      [this.interactivePlane, this.imguiPlane.getSceneObject()],
-      false,
-      this.intersections
-    );
+    this.raycaster.intersectObject(this.scene, true, this.intersections);
 
-    if (this.intersections.length > 0 && this.intersections[0].distance < this.raycastDistance) {
-      this.intersection = this.intersections[0];
-      const uv = this.intersection.uv!;
+    const raycast = this.intersections.length > 0 && this.intersections[0].distance < this.raycastDistance;
+    if (raycast) {
+      this.setCurrentIntersection(this.intersections[0]);
+      const uv = this.intersection!.uv!;
       this.mousePositionOverPlane01.set(uv.x, uv.y);
     } else {
-      this.intersection = null;
+      this.setCurrentIntersection(null);
       this.mousePositionOverPlane01.set(-1, -1);
     }
 
     if (ImGuiInstance.isReady) {
-      const flag = this.hasIntersectionWith(this.imguiPlane.getSceneObject());
-      if (flag) {
+      this.processIntersectionWithImguiPlane((imguiPlane) => {
         const x = this.mousePositionOverPlane01.x;
         const y = 1 - this.mousePositionOverPlane01.y;
-        this.imguiPlane.setNormalizedMousePositionXY(x, y);
-      } else {
-        this.imguiPlane.setMousePositionXY(-1, -1);
-      }
+        imguiPlane.setNormalizedMousePositionXY(x, y);
+      });
     }
 
+    /*
     if (this.renderer.xr.isPresenting) {
       const imguiMesh = this.imguiPlane.getSceneObject();
       const halfHeight = this.imguiPlane.height * 0.5;
@@ -221,6 +232,7 @@ export default class App {
       tempVector.multiplyScalar(halfHeight);
       imguiMesh.position.add(tempVector);
     }
+    */
 
     const flag = this.hasIntersectionWithMinesweeperPlane();
     const material = this.interactivePlane.material as THREE.ShaderMaterial;
@@ -228,8 +240,45 @@ export default class App {
     uniform.value[0] = flag ? this.mousePositionOverPlane01.x : -1;
     uniform.value[1] = flag ? this.mousePositionOverPlane01.y : -1;
 
+    // todo: performance problem, dont use CanvasTexture?
     const ms = this.clock.getElapsedTime() * 1000;
     this.imguiPlane.render(ms);
+    this.imguiPlaneTemp.render(ms);
+  }
+
+  private setCurrentIntersection(value: THREE.Intersection | null) {
+    if (this.intersection === null && value !== null) {
+      this.intersection = value;
+      this.onIntersectionBegin(this.intersection.object);
+    } else if (this.intersection !== null && value === null) {
+      this.onIntersectionEnd(this.intersection.object);
+      this.intersection = null;
+    } else if (this.intersection !== null && value !== null && this.intersection.object !== value.object) {
+      this.onIntersectionEnd(this.intersection.object);
+      this.intersection = value;
+      this.onIntersectionBegin(this.intersection.object);
+    } else {
+      this.intersection = value;
+    }
+  }
+
+  private onIntersectionBegin(object: THREE.Object3D) {
+    console.log("enter", object.id);
+  }
+
+  private onIntersectionEnd(object: THREE.Object3D) {
+    console.log("exit", object.id);
+  }
+
+  private processIntersectionWithImguiPlane(action: (arg: ImguiPlane) => void) {
+    if (this.intersection !== null) {
+      const imguiPlane = ImguiPlane.Cast(this.intersection.object);
+      if (imguiPlane !== null) {
+        action(imguiPlane);
+        return true;
+      }
+    }
+    return false;
   }
 
   private render() {
@@ -255,6 +304,9 @@ export default class App {
     this.createImguiPlane();
 
     this.updateShadedWireframeMode();
+
+    this.raycaster.layers.disableAll();
+    this.raycaster.layers.enable(RAYCAST_LAYER);
   }
 
   private createSkybox() {
@@ -350,6 +402,7 @@ export default class App {
     const geometry = new THREE.PlaneGeometry(1, 1);
     this.interactivePlane = new THREE.Mesh(geometry, planeMaterial);
     this.interactivePlane.position.set(0, 1.6, -1);
+    this.interactivePlane.layers.enable(RAYCAST_LAYER);
     this.scene.add(this.interactivePlane);
 
     this.syncState();
@@ -391,17 +444,35 @@ export default class App {
   }
 
   private async createImguiPlane() {
+    ImguiPlane.LAYER = RAYCAST_LAYER;
+
     this.imguiPlane = new ImguiPlane();
     this.imguiPlane.createMesh();
     this.imguiPlane.setDisplayPixelSize(500, 500);
 
-    const imguiMesh = this.imguiPlane.getSceneObject();
-    imguiMesh.position.set(this.imguiPlane.width * 0.5, 1.6, -0.5);
-    this.scene.add(imguiMesh);
+    this.imguiPlane.position.set(this.imguiPlane.width * 0.5, 1.6, -0.5);
+    this.scene.add(this.imguiPlane.getSceneObject());
+
+    this.imguiPlaneTemp = new ImguiPlane();
+    this.imguiPlaneTemp.createMesh();
+    this.imguiPlaneTemp.setDisplayPixelSize(300, 300);
+    this.imguiPlaneTemp.position.set(-0.5, 1.6, -0.5);
+    this.scene.add(this.imguiPlaneTemp.getSceneObject());
 
     await ImGuiInstance.setup();
 
     this.imguiPlane.init(this.imguiRenderFunction.bind(this));
+    this.imguiPlaneTemp.init(() => {
+      let windowFlags = 0;
+      windowFlags |= ImGui.WindowFlags.AlwaysAutoResize;
+
+      ImGui.SetNextWindowPos(new ImGui.ImVec2(0, 0), ImGui.Cond.Once);
+
+      const io = ImGui.GetIO();
+      ImGui.Begin("Test");
+      ImGui.Text(`MousePos: (${io.MousePos.x}, ${io.MousePos.y})`);
+      ImGui.End();
+    });
 
     // todo: temporary solution - "hide" secondary canvas on page
     document.body.style.overflow = "hidden";
@@ -446,8 +517,10 @@ export default class App {
         } else if (this.service.State === MinesweeperState.Win) {
           this.controllers.forEach((controller) => vibrate(controller, 0.5, 500));
         }
-      } else if (this.hasIntersectionWith(this.imguiPlane.getSceneObject())) {
-        this.imguiSetMouseDown(0, true);
+      } else {
+        this.processIntersectionWithImguiPlane((imguiPlane) => {
+          imguiPlane.setMouseDown(0, true);
+        });
       }
     }
   }
@@ -457,9 +530,9 @@ export default class App {
     const index = controller.userData.index;
 
     if (index === this.activeControllerIndex) {
-      if (this.hasIntersectionWith(this.imguiPlane.getSceneObject())) {
-        this.imguiSetMouseDown(0, false);
-      }
+      this.processIntersectionWithImguiPlane((imguiPlane) => {
+        imguiPlane.setMouseDown(0, false);
+      });
     }
   }
 
@@ -472,9 +545,9 @@ export default class App {
       this.updateControllerRayVisibility();
     } else {
       this.service.Restart();
-      if (this.hasIntersectionWith(this.imguiPlane.getSceneObject())) {
-        this.imguiSetMouseDown(2, true);
-      }
+      this.processIntersectionWithImguiPlane((imguiPlane) => {
+        imguiPlane.setMouseDown(2, true);
+      });
     }
   }
 
@@ -483,9 +556,9 @@ export default class App {
     const index = controller.userData.index;
 
     if (index == this.activeControllerIndex) {
-      if (this.hasIntersectionWith(this.imguiPlane.getSceneObject())) {
-        this.imguiSetMouseDown(2, false);
-      }
+      this.processIntersectionWithImguiPlane((imguiPlane) => {
+        imguiPlane.setMouseDown(2, false);
+      });
     }
   }
 
@@ -539,11 +612,6 @@ export default class App {
     const y = Math.floor((1 - this.mousePositionOverPlane01.y) * this.service.Height);
     const index = y * this.service.Width + x;
     return index;
-  }
-
-  private imguiSetMouseDown(index: number, value: boolean) {
-    const io = ImGui.GetIO();
-    io.MouseDown[mouse_button_map[index]] = value;
   }
 
   private imguiRenderFunction(instance: ImGuiInstance, time: number) {

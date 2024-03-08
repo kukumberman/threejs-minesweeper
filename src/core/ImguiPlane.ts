@@ -1,12 +1,26 @@
 import * as THREE from "three";
 import * as ImGui from "../imgui-js/imgui";
 import { FrameRenderAction, ImGuiInstance } from "../imgui/ImGuiInstance";
+import { mouse_button_map } from "../imgui/imgui_constants";
+
+// todo: fix (remove) @ts-ignore
 
 export class ImguiPlane {
   protected readonly imgui: ImGuiInstance;
   private canvasTexture!: THREE.CanvasTexture;
   private sceneObject!: THREE.Mesh<THREE.PlaneGeometry>;
   private originalUvBuffer!: THREE.BufferAttribute;
+
+  public static LAYER = 0;
+
+  public static Cast(object: THREE.Object3D): ImguiPlane | null {
+    // @ts-ignore
+    if (object.isImguiPlane === true) {
+      // @ts-ignore
+      return object.imguiPlane as ImguiPlane;
+    }
+    return null;
+  }
 
   constructor() {
     this.imgui = new ImGuiInstance().setSize(1280, 720);
@@ -24,10 +38,19 @@ export class ImguiPlane {
     return this.sceneObject.scale.y;
   }
 
+  public get position() {
+    return this.sceneObject.position;
+  }
+
   public init(renderFrame: FrameRenderAction) {
     this.imgui.renderFrame = renderFrame;
     this.imgui.create();
     this.canvasTexture.needsUpdate = true;
+  }
+
+  public dispose() {
+    this.sceneObject.removeFromParent();
+    this.imgui.dispose();
   }
 
   public createMesh() {
@@ -46,6 +69,12 @@ export class ImguiPlane {
     });
 
     this.sceneObject = new THREE.Mesh(geometry, material);
+    this.sceneObject.layers.enable(ImguiPlane.LAYER);
+
+    // @ts-ignore
+    this.sceneObject.isImguiPlane = true;
+    // @ts-ignore
+    this.sceneObject.imguiPlane = this;
 
     this.setDisplayPixelSize(this.imgui.totalWidth, this.imgui.totalHeight);
   }
@@ -55,13 +84,21 @@ export class ImguiPlane {
     this.canvasTexture.needsUpdate = true;
   }
 
+  public setMouseDown(index: number, value: boolean) {
+    ImGui.SetCurrentContext(this.imgui.imguiContext);
+    const io = ImGui.GetIO();
+    io.MouseDown[mouse_button_map[index]] = value;
+  }
+
   public setNormalizedMousePositionXY(x01: number, y01: number) {
+    ImGui.SetCurrentContext(this.imgui.imguiContext);
     const io = ImGui.GetIO();
     io.MousePos.x = x01 * this.imgui.totalWidth;
     io.MousePos.y = y01 * this.imgui.totalHeight;
   }
 
   public setMousePositionXY(x: number, y: number) {
+    ImGui.SetCurrentContext(this.imgui.imguiContext);
     const io = ImGui.GetIO();
     io.MousePos.x = x;
     io.MousePos.y = y;
