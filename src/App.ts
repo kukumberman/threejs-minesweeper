@@ -53,6 +53,7 @@ export default class App {
 
   private imguiPlane!: ImguiPlane;
   private imguiPlaneTemp!: ImguiPlane;
+  private renderImguiTemp: boolean = true;
 
   private imguiMinesweeperProps: MinesweeperImGuiProps = {
     Width: 16,
@@ -235,7 +236,10 @@ export default class App {
     // todo: performance problem, dont use CanvasTexture?
     const ms = this.clock.getElapsedTime() * 1000;
     this.imguiPlane.render(ms);
-    this.imguiPlaneTemp.render(ms);
+
+    if (this.renderImguiTemp) {
+      this.imguiPlaneTemp.render(ms);
+    }
   }
 
   private setCurrentIntersection(value: THREE.Intersection | null) {
@@ -390,6 +394,7 @@ export default class App {
 
     this.imguiPlaneTemp.position.set(-0.5, 1.6, -0.5);
     this.scene.add(this.imguiPlaneTemp.getSceneObject());
+    this.imguiPlaneTemp.getSceneObject().visible = this.renderImguiTemp;
 
     await ImGuiInstance.setup();
 
@@ -494,14 +499,14 @@ export default class App {
     // set height position as eye view
     setTimeout(() => {
       const camera = this.renderer.xr.getCamera();
-      this.interactivePlane.sceneObject.position.setY(camera.position.y);
+      // this.interactivePlane.sceneObject.position.setY(camera.position.y);
     }, 10);
   }
 
   private onSessionEnd() {
     // restore height position as it was before
     // but no effect, camera has same position as XR camera
-    this.interactivePlane.sceneObject.position.setY(this.camera.position.y);
+    // this.interactivePlane.sceneObject.position.setY(this.camera.position.y);
   }
 
   private getCellIndexUnderMouse(service: MinesweeperService) {
@@ -562,6 +567,10 @@ export default class App {
       this.updateShadedWireframeMode();
     }
 
+    if (ImGui.Checkbox("renderImguiTemp", (_ = this.renderImguiTemp) => (this.renderImguiTemp = _))) {
+      this.imguiPlaneTemp.getSceneObject().visible = this.renderImguiTemp;
+    }
+
     ImGui.End();
 
     this.drawImguiMinesweeperWindow(this.imguiMinesweeperProps, this.service);
@@ -574,7 +583,10 @@ export default class App {
     let windowFlags = 0;
     windowFlags |= ImGui.WindowFlags.AlwaysAutoResize;
 
-    ImGui.Begin("Minesweeper", null, windowFlags);
+    const open = ImGui.Begin("Minesweeper", null, windowFlags);
+    if (!open) {
+      return;
+    }
     ImGui.SliderInt("Width", (_ = props.Width) => (props.Width = _), 2, 20);
     ImGui.SliderInt("Height", (_ = props.Height) => (props.Height = _), 2, 20);
     ImGui.SliderInt("Bomb count", (_ = props.BombCount) => (props.BombCount = _), 2, 20);
