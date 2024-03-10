@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GamepadWrapper, BUTTONS } from "gamepad-wrapper";
 import { VRButton } from "three/addons/webxr/VRButton.js";
-import { XRControllerModelFactory } from "three/examples/jsm/Addons.js";
+import { PointerLockControls, XRControllerModelFactory } from "three/examples/jsm/Addons.js";
 import MinesweeperService from "./core/minesweeper/MinesweeperService";
 import { MinesweeperState } from "./core/minesweeper/enums";
 import skybox from "/Sky_Anime_03_Day_a.png";
@@ -15,6 +15,7 @@ import { MinesweeperPlane } from "./core/minesweeper/MinesweeperPlane";
 import { FirstPersonLocomotion } from "./core/FirstPersonLocomotion";
 import { PlaneWithMagicMask } from "./core/PlaneWithMagicMask";
 import { ShaderManager } from "./core/ShaderManager";
+import { SimpleKeyboard } from "./SimpleKeyboard";
 
 type XRControllerEvent = {
   type: string;
@@ -85,6 +86,9 @@ export default class App {
   private standaloneGamepad: GamepadWrapper | null = null;
   private firstPersonLocomotion!: FirstPersonLocomotion;
 
+  private controls!: PointerLockControls;
+  private keyboard = new SimpleKeyboard();
+
   private velocity = new THREE.Vector3(0, 0, 0);
   private angularVelocity = new THREE.Vector2();
 
@@ -130,6 +134,9 @@ export default class App {
     this.scene.background = new THREE.Color(0x101010);
 
     this.firstPersonLocomotion = new FirstPersonLocomotion(this.camera);
+
+    this.controls = new PointerLockControls(this.camera, this.renderer.domElement);
+    this.scene.add(this.controls.getObject());
 
     new ShaderManager().installCustomChunks();
 
@@ -201,14 +208,31 @@ export default class App {
     });
   }
 
-  public handleKeyboard(evt: KeyboardEvent) {
+  public handleKeyDown(evt: KeyboardEvent) {
     if (this.renderer.xr.isPresenting) {
       return;
     }
 
     if (evt.code === "KeyR") {
       this.service.Restart();
+    } else if (evt.code === "Tab") {
+      evt.preventDefault();
+      if (!this.controls.isLocked) {
+        this.controls.lock();
+      } else {
+        this.controls.unlock();
+      }
     }
+
+    this.keyboard.handleKeyDown(evt);
+  }
+
+  public handleKeyUp(evt: KeyboardEvent) {
+    if (this.renderer.xr.isPresenting) {
+      return;
+    }
+
+    this.keyboard.handleKeyUp(evt);
   }
 
   public start() {
@@ -222,6 +246,8 @@ export default class App {
       this.tempMatrix.identity().extractRotation(controller.matrixWorld);
       this.raycaster.ray.origin.setFromMatrixPosition(controller.matrixWorld);
       this.raycaster.ray.direction.set(0, 0, -1).applyMatrix4(this.tempMatrix);
+    } else if (this.controls.isLocked) {
+      this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
     } else {
       this.raycaster.setFromCamera(this.mousePositionNdc, this.camera);
     }
@@ -288,6 +314,8 @@ export default class App {
 
     if (!this.renderer.xr.isPresenting && this.standaloneGamepad !== null) {
       this.handleStandaloneGamepad(this.standaloneGamepad);
+    } else if (this.controls.isLocked) {
+      this.handleKeyboard();
     } else {
       this.velocity.set(0, 0, 0);
       this.angularVelocity.set(0, 0);
@@ -356,6 +384,16 @@ export default class App {
       console.log("getButtonUp ONCE");
       this.vibrateAllControllers(0.5, 500);
     }
+  }
+
+  private handleKeyboard() {
+    this.keyboard.update();
+
+    this.velocity.set(this.keyboard.horizontal, 0, this.keyboard.vertical);
+    if (this.velocity.length() > 1) {
+      this.velocity.normalize();
+    }
+    this.velocity.multiplyScalar(CONFIG.moveSpeed * this.deltaTime);
   }
 
   private applyLocomotion() {
