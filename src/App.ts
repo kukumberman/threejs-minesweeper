@@ -13,6 +13,8 @@ import { getEulerRotation, prettyEuler, prettyVector3 } from "./core/utils";
 import { WireframeFactory } from "./core/WireframeFactory";
 import { MinesweeperPlane } from "./core/minesweeper/MinesweeperPlane";
 import { FirstPersonLocomotion } from "./core/FirstPersonLocomotion";
+import { PlaneWithMagicMask } from "./core/PlaneWithMagicMask";
+import { ShaderManager } from "./core/ShaderManager";
 
 type XRControllerEvent = {
   type: string;
@@ -68,6 +70,8 @@ export default class App {
     BombCount: 10,
     Seed: 0,
   };
+
+  private magicMask: PlaneWithMagicMask | null = null;
 
   // todo: display "Shading Mode" as enum
   private shadedWireframe: boolean = false;
@@ -126,6 +130,8 @@ export default class App {
     this.scene.background = new THREE.Color(0x101010);
 
     this.firstPersonLocomotion = new FirstPersonLocomotion(this.camera);
+
+    new ShaderManager().installCustomChunks();
 
     this.setupScene();
 
@@ -263,6 +269,12 @@ export default class App {
       const y = this.mousePositionOverPlane01.y;
       plane.setNormalizedMousePositionXY(x, y);
     });
+
+    // todo: only if has intersection
+    if (this.magicMask !== null) {
+      const { x, y } = this.mousePositionOverPlane01;
+      this.magicMask.setNormalizedMousePositionXY(x, y);
+    }
 
     this.deltaTime = this.clock.getDelta();
     const ms = this.clock.elapsedTime * 1000;
@@ -421,6 +433,7 @@ export default class App {
     this.createPlane();
     this.createControllers();
     this.createImguiPlane();
+    this.createMagicMask();
 
     this.updateShadedWireframeMode();
 
@@ -525,6 +538,36 @@ export default class App {
 
     // todo: temporary solution - "hide" secondary canvas on page
     document.body.style.overflow = "hidden";
+  }
+
+  private async createMagicMask() {
+    const magicMask = new PlaneWithMagicMask();
+    magicMask.createMesh();
+    this.magicMask = magicMask;
+
+    const mesh = magicMask.sceneObject;
+    mesh.position.set(0, 1.6, -0.49);
+    mesh.layers.enable(RAYCAST_LAYER);
+    this.scene.add(mesh);
+
+    magicMask.setWorldSize(0.5, 0.5);
+
+    let configText = "";
+
+    try {
+      configText = await loadMagicMaskConfig("/magicMask.json");
+      const data = JSON.parse(configText);
+      const texture0 = await this.textureLoader.loadAsync(data["0"]);
+      const texture1 = await this.textureLoader.loadAsync(data["1"]);
+
+      magicMask.setTexture0(texture0);
+      magicMask.setTexture1(texture1);
+      magicMask.setTextureResolution(texture0.image.width, texture0.image.height);
+    } catch (e) {
+      console.error(e);
+      console.error("Failed to create magic mask");
+      console.error(configText);
+    }
   }
 
   private updateControllerRayVisibility() {
@@ -822,4 +865,35 @@ function vibrate(controller: any, intensity01: number, durationMs: number) {
     // @ts-ignore
     gamepad.hapticActuators[0].pulse(intensity01, durationMs);
   }
+}
+
+async function loadMagicMaskConfig(defaultUrl: string) {
+  const urls = [];
+
+  const params = new URLSearchParams(window.location.search);
+  const customKey = "magicMask";
+  if (params.has(customKey)) {
+    const maybeEncodedUrl = params.get(customKey)!;
+    if (maybeEncodedUrl.length > 0) {
+      const url = decodeURIComponent(maybeEncodedUrl);
+      urls.push(url);
+    }
+  }
+
+  urls.push(defaultUrl);
+
+  const loader = new THREE.FileLoader();
+
+  for (let i = 0; i < urls.length; i++) {
+    try {
+      const data = await loader.loadAsync(urls[i]);
+      const text = data as string;
+      JSON.parse(text);
+      return text;
+    } catch {
+      console.error(urls[i]);
+    }
+  }
+
+  return "";
 }
