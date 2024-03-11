@@ -53,9 +53,10 @@ export default class App {
   private readonly raycastDistance = 2;
   private readonly intersections = [] as THREE.Intersection[];
   private intersection: THREE.Intersection | null = null;
+  private intersectionDebugObject!: THREE.Mesh;
 
   private readonly controllers: THREE.XRTargetRaySpace[] = [];
-  private activeControllerIndex: number = 0;
+  private _activeControllerIndex: number = 0;
   private interactivePlane!: MinesweeperPlane;
   private readonly mousePositionOverPlane01 = new THREE.Vector2(0, 0);
 
@@ -88,6 +89,11 @@ export default class App {
 
   private controls!: PointerLockControls;
   private keyboard = new SimpleKeyboard();
+
+  private isDragging: boolean = false;
+  private dragParentObject: THREE.Object3D | null = null;
+  private dragStartPositionOffset = new THREE.Vector3();
+  private dragStartRotationOffset = new THREE.Quaternion();
 
   private velocity = new THREE.Vector3(0, 0, 0);
   private angularVelocity = new THREE.Vector2();
@@ -252,17 +258,8 @@ export default class App {
       this.raycaster.setFromCamera(this.mousePositionNdc, this.camera);
     }
 
-    this.intersections.length = 0;
-    this.raycaster.intersectObject(this.scene, true, this.intersections);
-
-    const raycast = this.intersections.length > 0 && this.intersections[0].distance < this.raycastDistance;
-    if (raycast) {
-      this.setCurrentIntersection(this.intersections[0]);
-      const uv = this.intersection!.uv!;
-      this.mousePositionOverPlane01.set(uv.x, uv.y);
-    } else {
-      this.setCurrentIntersection(null);
-      this.mousePositionOverPlane01.set(-1, -1);
+    if (!this.isDragging) {
+      this.processRaycast();
     }
 
     if (ImGuiInstance.isReady) {
@@ -322,6 +319,13 @@ export default class App {
     }
 
     this.applyLocomotion();
+
+    this.handleDrag();
+
+    if (this.intersection !== null) {
+      this.intersectionDebugObject.position.copy(this.intersection.point);
+    }
+    this.intersectionDebugObject.visible = this.intersection !== null && !this.isDragging;
   }
 
   private handleStandaloneGamepad(standaloneGamepad: GamepadWrapper) {
@@ -386,6 +390,61 @@ export default class App {
     }
   }
 
+  private get activeControllerIndex() {
+    return this._activeControllerIndex;
+  }
+
+  private set activeControllerIndex(index: number) {
+    this._activeControllerIndex = index;
+    this.endDrag();
+  }
+
+  private processRaycast() {
+    this.intersections.length = 0;
+    this.raycaster.intersectObject(this.scene, true, this.intersections);
+
+    const raycast = this.intersections.length > 0 && this.intersections[0].distance < this.raycastDistance;
+    if (raycast) {
+      this.setCurrentIntersection(this.intersections[0]);
+      const uv = this.intersection!.uv!;
+      this.mousePositionOverPlane01.set(uv.x, uv.y);
+    } else {
+      this.setCurrentIntersection(null);
+      this.mousePositionOverPlane01.set(-1, -1);
+    }
+  }
+
+  private startDrag() {
+    if (this.intersection !== null) {
+      this.isDragging = true;
+
+      this.dragParentObject = !this.renderer.xr.isPresenting
+        ? this.camera
+        : this.controllers[this.activeControllerIndex];
+
+      this.dragStartPositionOffset = this.dragParentObject.worldToLocal(this.intersection.object.position.clone());
+      this.dragStartRotationOffset
+        .copy(this.dragParentObject.quaternion)
+        .invert()
+        .multiply(this.intersection.object.quaternion);
+    }
+  }
+
+  private endDrag() {
+    this.isDragging = false;
+    this.dragParentObject = null;
+  }
+
+  private handleDrag() {
+    if (this.intersection !== null && this.isDragging && this.dragParentObject !== null) {
+      const position = this.dragParentObject.localToWorld(this.dragStartPositionOffset.clone());
+      this.intersection.object.position.copy(position);
+
+      const quaternion = this.dragParentObject.quaternion.clone().multiply(this.dragStartRotationOffset);
+      this.intersection.object.quaternion.copy(quaternion);
+    }
+  }
+
   private handleKeyboard() {
     this.keyboard.update();
 
@@ -394,6 +453,13 @@ export default class App {
       this.velocity.normalize();
     }
     this.velocity.multiplyScalar(CONFIG.moveSpeed * this.deltaTime);
+
+    const dragKey = "KeyF";
+    if (this.keyboard.getKeyDown(dragKey)) {
+      this.startDrag();
+    } else if (this.keyboard.getKeyUp(dragKey)) {
+      this.endDrag();
+    }
   }
 
   private applyLocomotion() {
@@ -472,6 +538,13 @@ export default class App {
     this.createControllers();
     this.createImguiPlane();
     this.createMagicMask();
+
+    this.intersectionDebugObject = new THREE.Mesh(
+      new THREE.BoxGeometry(),
+      new THREE.MeshBasicMaterial({ wireframe: true })
+    );
+    this.intersectionDebugObject.scale.setScalar(0.01);
+    this.scene.add(this.intersectionDebugObject);
 
     this.updateShadedWireframeMode();
 
@@ -662,18 +735,10 @@ export default class App {
       this.activeControllerIndex = index;
       this.updateControllerRayVisibility();
     } else {
-      // todo: dont use squeeze button for restart?
-      if (
-        this.processIntersectionWithMinesweeperPlane((plane) => {
-          plane.service.Restart();
-        })
-      ) {
-        // processed successfully
-      } else {
-        this.processIntersectionWithImguiPlane((imguiPlane) => {
-          imguiPlane.setMouseDown(2, true);
-        });
-      }
+      this.startDrag();
+      this.processIntersectionWithImguiPlane((imguiPlane) => {
+        imguiPlane.setMouseDown(2, true);
+      });
     }
   }
 
@@ -682,6 +747,7 @@ export default class App {
     const index = controller.userData.index;
 
     if (index == this.activeControllerIndex) {
+      this.endDrag();
       this.processIntersectionWithImguiPlane((imguiPlane) => {
         imguiPlane.setMouseDown(2, false);
       });
