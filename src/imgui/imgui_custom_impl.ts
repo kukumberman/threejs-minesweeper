@@ -39,8 +39,12 @@ export class ImGui_CustomImpl {
       }
     }
 
-    const w: number = (canvas && canvas.scrollWidth) || 640;
-    const h: number = (canvas && canvas.scrollHeight) || 480;
+    if (canvas === null) {
+      return;
+    }
+
+    const w: number = canvas.width;
+    const h: number = canvas.height;
     // const display_w: number = (gl && gl.drawingBufferWidth) || w;
     // const display_h: number = (gl && gl.drawingBufferHeight) || h;
     const display_w: number = w;

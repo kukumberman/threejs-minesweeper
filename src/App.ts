@@ -674,9 +674,6 @@ export default class App {
       ImGui.Text(`MousePos: (${io.MousePos.x}, ${io.MousePos.y})`);
       ImGui.End();
     });
-
-    // todo: temporary solution - "hide" secondary canvas on page
-    document.body.style.overflow = "hidden";
   }
 
   private async createMagicMask() {

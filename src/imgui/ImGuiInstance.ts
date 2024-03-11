@@ -58,8 +58,8 @@ export class ImGuiInstance {
     return this;
   }
 
-  public create() {
-    if (!this.canvas.isConnected) {
+  public create(append: boolean = false) {
+    if (!this.canvas.isConnected && append) {
       document.body.appendChild(this.canvas);
     }
 
@@ -72,6 +72,10 @@ export class ImGuiInstance {
     }
 
     ImGui.SetCurrentContext(this.imguiContext);
+
+    const io = ImGui.GetIO();
+    io.MousePos.x = 0;
+    io.MousePos.y = 0;
 
     this.impl = ImGui_Impl.Init(this.canvas.getContext("webgl", { alpha: false }));
     this.canvas.id = this.id;
