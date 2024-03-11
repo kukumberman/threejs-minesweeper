@@ -13,8 +13,12 @@ window.addEventListener("resize", () => {
   app.setSize(window.innerWidth, window.innerHeight);
 });
 
-window.addEventListener("mousemove", (evt) => {
+app.canvas.addEventListener("mousemove", (evt) => {
   app.setMousePosition(evt.offsetX, evt.offsetY);
+});
+
+app.canvas.addEventListener("wheel", (evt) => {
+  app.handleMouseWheel(evt);
 });
 
 app.canvas.addEventListener("contextmenu", (evt) => {

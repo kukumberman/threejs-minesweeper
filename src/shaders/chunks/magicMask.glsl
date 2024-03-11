@@ -6,6 +6,10 @@
 #define MASK_MODE_CIRCLE 2
 #endif
 
+#ifndef MASK_MODE_TEXTURE
+#define MASK_MODE_TEXTURE 3
+#endif
+
 struct GaussianBlurProps {
   int kernel;
   float spread;
@@ -28,7 +32,7 @@ bool IsMouseOutside(vec2 uv) {
   return uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.;
 }
 
-vec4 getFinalColor(sampler2D texture_0, sampler2D texture_1, vec2 uv, vec2 mouse01, InputProps props) {
+vec4 getFinalColor(sampler2D texture_0, sampler2D texture_1, vec2 uv, vec2 mouse01, InputProps props, sampler2D optionalMask) {
   float screenAspectRatio = props.resolution.x / props.resolution.y;
 
   bool mouseOutside = IsMouseOutside(mouse01);
@@ -55,9 +59,16 @@ vec4 getFinalColor(sampler2D texture_0, sampler2D texture_1, vec2 uv, vec2 mouse
     mask = 0.;
   }
 
+  if (props.maskMode == MASK_MODE_TEXTURE) {
+    mask = texture2D(optionalMask, uv).r;
+  }
+
+  //! webgl2 only
+  vec2 size0 = vec2(textureSize(texture_0, 1));
+
   // transform uv to simulate css "background-size" property
   vec4 result = vec4(0);
-  calculateBackgroundSize(props.textureResolution, props.resolution, props.backgroundSizeType, result);
+  calculateBackgroundSize(size0, props.resolution, props.backgroundSizeType, result);
   vec2 uv2 = (uv * props.resolution - result.xy) / result.zw;
 
   // sample texture color and apply mask
@@ -101,7 +112,7 @@ vec4 getFinalColor(sampler2D texture_0, sampler2D texture_1, vec2 uv, vec2 mouse
     float line = step(d, halfThickness);
 
     finalColor = mix(color, maskColor, line);
-  } else if (props.maskMode == MASK_MODE_CIRCLE) {
+  } else if (props.maskMode == MASK_MODE_CIRCLE || props.maskMode == MASK_MODE_TEXTURE) {
     float d = distance(uv_a, mouse01_a);
     float circle1 = step(d, props.circleRadius);
     float circle2 = step(d, props.circleRadius - props.lineThickness);

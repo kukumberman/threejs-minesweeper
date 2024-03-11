@@ -51,6 +51,7 @@ uniform vec2 u_mouse;
 uniform sampler2D u_texture_0;
 uniform sampler2D u_texture_1;
 uniform vec2 u_texture_0Resolution;
+uniform sampler2D u_texture_mask;
 
 uniform float u_kernel01;
 uniform float u_spread01;
@@ -73,7 +74,7 @@ void main() {
   props.blur.kernel = int(u_kernel01 * 21.f);
   props.blur.spread = u_spread01 * 10.f;
 
-  gl_FragColor = getFinalColor(u_texture_0, u_texture_1, v_texcoord, mouse01, props);
+  gl_FragColor = getFinalColor(u_texture_0, u_texture_1, v_texcoord, mouse01, props, u_texture_mask);
 }
 
 #endif

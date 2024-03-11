@@ -13,7 +13,7 @@ import { getEulerRotation, prettyEuler, prettyVector3 } from "./core/utils";
 import { WireframeFactory } from "./core/WireframeFactory";
 import { MinesweeperPlane } from "./core/minesweeper/MinesweeperPlane";
 import { FirstPersonLocomotion } from "./core/FirstPersonLocomotion";
-import { PlaneWithMagicMask } from "./core/PlaneWithMagicMask";
+import { MaskMode, PlaneWithMagicMask } from "./core/PlaneWithMagicMask";
 import { ShaderManager } from "./core/ShaderManager";
 import { SimpleKeyboard } from "./SimpleKeyboard";
 
@@ -74,6 +74,8 @@ export default class App {
   };
 
   private magicMask: PlaneWithMagicMask | null = null;
+  private isPainting = false;
+  private paintMode = true;
 
   // todo: display "Shading Mode" as enum
   private shadedWireframe: boolean = false;
@@ -184,6 +186,11 @@ export default class App {
     this.mousePositionNdc.y = -(this.mousePosition.y / canvas.height) * 2 + 1;
   }
 
+  public handleMouseWheel(evt: WheelEvent) {
+    evt.preventDefault();
+    this.magicMask?.changeRadiusInDirection(evt.deltaY);
+  }
+
   public handleMouseDown(evt: MouseEvent) {
     if (this.renderer.xr.isPresenting) {
       return;
@@ -193,10 +200,18 @@ export default class App {
       this.processIntersectionWithMinesweeperPlane((plane) => {
         plane.service.RevealCell(this.getCellIndexUnderMouse(plane.service));
       });
+
+      // todo: only if intersection
+      this.isPainting = true;
+      this.paintMode = true;
     } else if (evt.button == 2) {
       this.processIntersectionWithMinesweeperPlane((plane) => {
         plane.service.FlagCell(this.getCellIndexUnderMouse(plane.service));
       });
+
+      // todo: only if intersection
+      this.isPainting = true;
+      this.paintMode = false;
     }
 
     this.processIntersectionWithImguiPlane((imguiPlane) => {
@@ -212,6 +227,8 @@ export default class App {
     this.processIntersectionWithImguiPlane((imguiPlane) => {
       imguiPlane.setMouseDown(evt.button, false);
     });
+
+    this.isPainting = false;
   }
 
   public handleKeyDown(evt: KeyboardEvent) {
@@ -326,6 +343,17 @@ export default class App {
       this.intersectionDebugObject.position.copy(this.intersection.point);
     }
     this.intersectionDebugObject.visible = this.intersection !== null && !this.isDragging;
+
+    // todo: only if intersection
+    if (this.isPainting && this.magicMask?.getMaskMode() === MaskMode.Texture) {
+      const x = this.mousePositionOverPlane01.x;
+      const y = 1 - this.mousePositionOverPlane01.y;
+      if (this.paintMode) {
+        this.magicMask?.paintAtNormalizedCoord(x, y);
+      } else {
+        this.magicMask?.eraseAtNormalizedCoord(x, y);
+      }
+    }
   }
 
   private handleStandaloneGamepad(standaloneGamepad: GamepadWrapper) {
@@ -674,6 +702,7 @@ export default class App {
       magicMask.setTexture0(texture0);
       magicMask.setTexture1(texture1);
       magicMask.setTextureResolution(texture0.image.width, texture0.image.height);
+      magicMask.setMaskMode(MaskMode.Texture);
     } catch (e) {
       console.error(e);
       console.error("Failed to create magic mask");
