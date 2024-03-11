@@ -65,6 +65,7 @@ vec4 getFinalColor(sampler2D texture_0, sampler2D texture_1, vec2 uv, vec2 mouse
 
   //! webgl2 only
   vec2 size0 = vec2(textureSize(texture_0, 1));
+  vec2 size1 = vec2(textureSize(texture_1, 1));
 
   // transform uv to simulate css "background-size" property
   vec4 result = vec4(0);
@@ -82,15 +83,12 @@ vec4 getFinalColor(sampler2D texture_0, sampler2D texture_1, vec2 uv, vec2 mouse
   float xx = min.x * max.x;
   float yy = min.y * max.y;
   float inside = xx * yy;
-  vec4 backgroundColor = vec4(0.5);
 
   // blurred background color that covers screen
   vec4 resultCover = vec4(0);
-  calculateBackgroundSize(props.textureResolution, props.resolution, SIZE_MODE_COVER, resultCover);
+  calculateBackgroundSize(size1, props.resolution, SIZE_MODE_COVER, resultCover);
   vec2 uvCover = (uv * props.resolution - resultCover.xy) / resultCover.zw;
-
-  vec3 blurred = gaussianBlur(texture_1, props.textureResolution, uvCover, props.blur.kernel, props.blur.spread);
-  backgroundColor = vec4(blurred, 1);
+  vec4 backgroundColor = texture2D(texture_1, uvCover);
 
   vec4 color = mix(backgroundColor, colorWithMask, inside);
 

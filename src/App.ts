@@ -16,6 +16,7 @@ import { FirstPersonLocomotion } from "./core/FirstPersonLocomotion";
 import { MaskMode, PlaneWithMagicMask } from "./core/PlaneWithMagicMask";
 import { ShaderManager } from "./core/ShaderManager";
 import { SimpleKeyboard } from "./SimpleKeyboard";
+import { BlurImageEffect } from "./core/BlurImageEffect";
 
 type XRControllerEvent = {
   type: string;
@@ -696,10 +697,13 @@ export default class App {
       const texture0 = await this.textureLoader.loadAsync(data["0"]);
       const texture1 = await this.textureLoader.loadAsync(data["1"]);
 
-      magicMask.setTexture0(texture0);
+      const blur = new BlurImageEffect(this.renderer);
+      const { downsampledTexture, blurredTexture } = blur.process(texture1);
+
+      magicMask.setTexture0(blurredTexture);
       magicMask.setTexture1(texture1);
-      magicMask.setTextureResolution(texture0.image.width, texture0.image.height);
       magicMask.setMaskMode(MaskMode.Texture);
+      magicMask.setCircleRadius(0.1);
     } catch (e) {
       console.error(e);
       console.error("Failed to create magic mask");

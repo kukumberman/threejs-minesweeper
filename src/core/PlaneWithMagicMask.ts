@@ -128,6 +128,7 @@ export class PlaneWithMagicMask {
 
   public setCircleRadius(value01: number) {
     this.getProps().circleRadius = value01;
+    this.painter.normalizedRadius = value01;
   }
 
   private getProps() {
