@@ -337,10 +337,7 @@ export default class App {
 
     // todo: performance problem, dont use CanvasTexture?
     this.imguiPlane.render(ms);
-
-    if (this.renderImguiTemp) {
-      this.imguiPlaneTemp.render(ms);
-    }
+    this.imguiPlaneTemp.render(ms);
 
     if (!this.renderer.xr.isPresenting && this.standaloneGamepad !== null) {
       this.handleStandaloneGamepad(this.standaloneGamepad);
@@ -686,7 +683,7 @@ export default class App {
     this.imguiPlane.setDisplayArea(0, 0, 500, 500);
 
     this.imguiPlane.position.set(this.imguiPlane.width * 0.5, 1.6, -0.5);
-    this.scene.add(this.imguiPlane.getSceneObject());
+    this.scene.add(this.imguiPlane.sceneObject);
 
     this.imguiPlaneTemp = new ImguiPlane();
     this.imguiPlaneTemp.createMesh();
@@ -694,8 +691,8 @@ export default class App {
     this.imguiPlaneTemp.setDisplayArea(0, 0, 300, 300);
 
     this.imguiPlaneTemp.position.set(-0.5, 1.6, -0.5);
-    this.scene.add(this.imguiPlaneTemp.getSceneObject());
-    this.imguiPlaneTemp.getSceneObject().visible = this.renderImguiTemp;
+    this.scene.add(this.imguiPlaneTemp.sceneObject);
+    this.imguiPlaneTemp.sceneObject.visible = this.renderImguiTemp;
 
     await ImGuiInstance.setup();
 
@@ -880,7 +877,7 @@ export default class App {
     ImGui.Text(`Indices: ${io.MetricsRenderIndices}`);
     ImGui.Text(`Triangles: ${io.MetricsRenderIndices / 3}`);
 
-    ImGui.BulletText("THREE");
+    ImGui.BulletText(`THREE ${THREE.REVISION}`);
     ImGui.Text(`Drawcalls: ${this.renderer.info.render.calls}`);
     ImGui.Text(`Frame: ${this.renderer.info.render.frame}`);
     ImGui.Text(`Lines: ${this.renderer.info.render.lines}`);
@@ -890,6 +887,11 @@ export default class App {
     if (/* this.renderer.xr.isPresenting */ true) {
       const camera = this.activeCamera();
       ImGui.BulletText("XR");
+      if (this.renderer.xr.isPresenting) {
+        if (ImGui.Button("End session")) {
+          this.renderer.xr.getSession()?.end();
+        }
+      }
       let foveation = this.renderer.xr.getFoveation() || 0;
       if (foveation !== undefined) {
         ImGui.Text("Foveation");
@@ -912,7 +914,7 @@ export default class App {
     }
 
     if (ImGui.Checkbox("renderImguiTemp", (_ = this.renderImguiTemp) => (this.renderImguiTemp = _))) {
-      this.imguiPlaneTemp.getSceneObject().visible = this.renderImguiTemp;
+      this.imguiPlaneTemp.sceneObject.visible = this.renderImguiTemp;
     }
 
     ImGui.End();

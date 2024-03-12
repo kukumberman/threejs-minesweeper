@@ -8,7 +8,7 @@ import { mouse_button_map } from "../imgui/imgui_constants";
 export class ImguiPlane {
   protected readonly imgui: ImGuiInstance;
   private canvasTexture!: THREE.CanvasTexture;
-  private sceneObject!: THREE.Mesh<THREE.PlaneGeometry>;
+  private _sceneObject!: THREE.Mesh<THREE.PlaneGeometry>;
   private originalUvBuffer!: THREE.BufferAttribute;
 
   public static LAYER = 0;
@@ -26,20 +26,20 @@ export class ImguiPlane {
     this.imgui = new ImGuiInstance().setSize(1280, 720);
   }
 
-  public getSceneObject() {
-    return this.sceneObject;
+  public get sceneObject() {
+    return this._sceneObject;
   }
 
   public get width() {
-    return this.sceneObject.scale.x;
+    return this._sceneObject.scale.x;
   }
 
   public get height() {
-    return this.sceneObject.scale.y;
+    return this._sceneObject.scale.y;
   }
 
   public get position() {
-    return this.sceneObject.position;
+    return this._sceneObject.position;
   }
 
   public init(renderFrame: FrameRenderAction) {
@@ -49,7 +49,7 @@ export class ImguiPlane {
   }
 
   public dispose() {
-    this.sceneObject.removeFromParent();
+    this._sceneObject.removeFromParent();
     this.imgui.dispose();
   }
 
@@ -68,20 +68,22 @@ export class ImguiPlane {
       side: THREE.DoubleSide,
     });
 
-    this.sceneObject = new THREE.Mesh(geometry, material);
-    this.sceneObject.layers.enable(ImguiPlane.LAYER);
+    this._sceneObject = new THREE.Mesh(geometry, material);
+    this._sceneObject.layers.enable(ImguiPlane.LAYER);
 
     // @ts-ignore
-    this.sceneObject.isImguiPlane = true;
+    this._sceneObject.isImguiPlane = true;
     // @ts-ignore
-    this.sceneObject.imguiPlane = this;
+    this._sceneObject.imguiPlane = this;
 
     this.setDisplayArea(0, 0, this.imgui.totalWidth, this.imgui.totalHeight);
   }
 
   public render(ms: number) {
-    this.imgui.render(ms);
-    this.canvasTexture.needsUpdate = true;
+    if (this._sceneObject.visible && this._sceneObject.parent !== null) {
+      this.imgui.render(ms);
+      this.canvasTexture.needsUpdate = true;
+    }
   }
 
   public setMouseDown(index: number, value: boolean) {
@@ -131,7 +133,7 @@ export class ImguiPlane {
       y: top / this.imgui.totalHeight,
     };
 
-    const uvAttribute = this.sceneObject.geometry.getAttribute("uv");
+    const uvAttribute = this._sceneObject.geometry.getAttribute("uv");
 
     for (let i = 0; i < uvAttribute.count; i++) {
       let x = this.originalUvBuffer.getX(i);
@@ -143,7 +145,7 @@ export class ImguiPlane {
       uvAttribute.setXY(i, x, y);
     }
 
-    this.sceneObject.scale.set(worldUnitsSize.x, worldUnitsSize.y, 1);
+    this._sceneObject.scale.set(worldUnitsSize.x, worldUnitsSize.y, 1);
   }
 
   public setRenderSize(width: number, height: number) {
