@@ -355,10 +355,7 @@ export default class App {
 
     this.handleDrag();
 
-    if (this.intersection !== null) {
-      this.intersectionDebugObject.position.copy(this.intersection.point);
-    }
-    this.intersectionDebugObject.visible = this.intersection !== null && !this.isDragging;
+    this.updateCrosshair();
 
     // todo: only if intersection
     if (this.isPainting && this.magicMask?.getMaskMode() === MaskMode.Texture) {
@@ -514,6 +511,30 @@ export default class App {
     this.firstPersonLocomotion.rotate(this.angularVelocity.x, this.angularVelocity.y);
   }
 
+  private updateCrosshair() {
+    if (this.intersection !== null) {
+      const normal = this.intersection.normal!;
+      const worldNormal = new THREE.Vector3().copy(normal).applyQuaternion(this.intersection.object.quaternion);
+
+      const origin = this.intersection.point.clone();
+      origin.addScaledVector(worldNormal, 1e-3); // 1mm
+      this.intersectionDebugObject.position.copy(origin);
+      this.intersectionDebugObject.lookAt(origin.add(worldNormal));
+    } else {
+      const ray = this.raycaster.ray;
+      const origin = ray.origin.clone();
+
+      if (this.renderer.xr.isPresenting) {
+        origin.addScaledVector(ray.direction, this.raycastDistance);
+      } else {
+        origin.addScaledVector(ray.direction, 0.2);
+      }
+
+      this.intersectionDebugObject.position.copy(origin);
+      this.intersectionDebugObject.lookAt(origin.addScaledVector(ray.direction, -1));
+    }
+  }
+
   private setCurrentIntersection(value: THREE.Intersection | null) {
     if (this.intersection === null && value !== null) {
       this.intersection = value;
@@ -584,8 +605,8 @@ export default class App {
     this.createMagicMask();
 
     this.intersectionDebugObject = new THREE.Mesh(
-      new THREE.BoxGeometry(),
-      new THREE.MeshBasicMaterial({ wireframe: true })
+      new THREE.RingGeometry(0.4, 0.5),
+      new THREE.MeshBasicMaterial({ wireframe: false, side: THREE.FrontSide })
     );
     this.intersectionDebugObject.scale.setScalar(0.01);
     this.scene.add(this.intersectionDebugObject);
