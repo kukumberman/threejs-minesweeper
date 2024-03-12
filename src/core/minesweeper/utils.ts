@@ -13,6 +13,6 @@ export const minesweeperHtmlColors = [
 ];
 
 export const minesweeperColors = minesweeperHtmlColors.map((hexStr) => {
-  const color = new THREE.Color(hexStr).convertLinearToSRGB();
+  const color = new THREE.Color(hexStr);
   return color;
 });

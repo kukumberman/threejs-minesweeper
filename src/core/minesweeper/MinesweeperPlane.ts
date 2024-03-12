@@ -61,6 +61,7 @@ export class MinesweeperPlane {
     [cell1, cell2, bombTexture, flagTexture].forEach((texture) => {
       texture.minFilter = THREE.NearestFilter;
       texture.magFilter = THREE.NearestFilter;
+      texture.colorSpace = THREE.SRGBColorSpace;
     });
 
     this._dataTexture = createTexture(width, height);

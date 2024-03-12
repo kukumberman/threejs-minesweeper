@@ -712,6 +712,8 @@ export default class App {
       const entry = data.collection[data.selected.key];
       const texture0 = await this.textureLoader.loadAsync(entry[data.selected.a]);
       const texture1 = await this.textureLoader.loadAsync(entry[data.selected.b]);
+      texture0.colorSpace = THREE.SRGBColorSpace;
+      texture1.colorSpace = THREE.SRGBColorSpace;
 
       if (data.selected.blur === true) {
         const blur = new BlurImageEffect(this.renderer);

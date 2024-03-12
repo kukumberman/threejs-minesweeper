@@ -13,4 +13,6 @@ uniform InputProps u_props;
 
 void main() {
   gl_FragColor = getFinalColor(u_texture_0, u_texture_1, v_uv, u_mouse01, u_props, u_mask);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }

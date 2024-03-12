@@ -137,4 +137,6 @@ void main() {
   }
 
   gl_FragColor = cellColor;
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
