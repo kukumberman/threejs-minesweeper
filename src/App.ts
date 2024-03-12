@@ -743,6 +743,9 @@ export default class App {
           imguiPlane.setMouseDown(0, true);
         });
       }
+      // todo: only if intersection
+      this.isPainting = true;
+      this.paintMode = evt.data.handedness === "none" ? true : evt.data.handedness == "right";
     }
   }
 
@@ -754,6 +757,8 @@ export default class App {
       this.processIntersectionWithImguiPlane((imguiPlane) => {
         imguiPlane.setMouseDown(0, false);
       });
+      // todo: only if intersection
+      this.isPainting = false;
     }
   }
 

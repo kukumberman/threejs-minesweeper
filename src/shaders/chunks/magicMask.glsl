@@ -64,8 +64,9 @@ vec4 getFinalColor(sampler2D texture_0, sampler2D texture_1, vec2 uv, vec2 mouse
   }
 
   //! webgl2 only
-  vec2 size0 = vec2(textureSize(texture_0, 1));
-  vec2 size1 = vec2(textureSize(texture_1, 1));
+  // value of 1 works on PC (even value of 5), but not in VR (use value of 0)
+  vec2 size0 = vec2(textureSize(texture_0, 0));
+  vec2 size1 = vec2(textureSize(texture_1, 0));
 
   // transform uv to simulate css "background-size" property
   vec4 result = vec4(0);
