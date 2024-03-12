@@ -17,6 +17,7 @@ import { MaskMode, PlaneWithMagicMask } from "./core/PlaneWithMagicMask";
 import { ShaderManager } from "./core/ShaderManager";
 import { SimpleKeyboard } from "./SimpleKeyboard";
 import { BlurImageEffect } from "./core/BlurImageEffect";
+import { PlaneWithGrabPass } from "./core/interactive/PlaneWithGrabPass";
 
 type XRControllerEvent = {
   type: string;
@@ -728,6 +729,13 @@ export default class App {
       console.error("Failed to create magic mask");
       console.error(configText);
     }
+
+    const p = new PlaneWithGrabPass();
+    p.createMesh();
+    p.sceneObject.position.set(0.25, 1.6, -0.48);
+    p.sceneObject.scale.setScalar(0.5);
+    p.sceneObject.layers.enable(RAYCAST_LAYER);
+    this.scene.add(p.sceneObject);
   }
 
   private updateControllerRayVisibility() {
