@@ -31,6 +31,20 @@ type MinesweeperImGuiProps = {
   Seed: number;
 };
 
+type MagicMaskConfig = {
+  selected: {
+    key: string;
+    blur: boolean;
+    a: string;
+    b: string;
+  };
+  collection: {
+    [key: string]: {
+      [key: string]: string;
+    };
+  };
+};
+
 const RAYCAST_LAYER = 5;
 const CONFIG = {
   axisThreshold: 1e-3,
@@ -693,14 +707,19 @@ export default class App {
 
     try {
       configText = await loadMagicMaskConfig("/magicMask.json");
-      const data = JSON.parse(configText);
-      const texture0 = await this.textureLoader.loadAsync(data["0"]);
-      const texture1 = await this.textureLoader.loadAsync(data["1"]);
+      const data = JSON.parse(configText) as MagicMaskConfig;
+      const entry = data.collection[data.selected.key];
+      const texture0 = await this.textureLoader.loadAsync(entry[data.selected.a]);
+      const texture1 = await this.textureLoader.loadAsync(entry[data.selected.b]);
 
-      const blur = new BlurImageEffect(this.renderer);
-      const { downsampledTexture, blurredTexture } = blur.process(texture1);
+      if (data.selected.blur === true) {
+        const blur = new BlurImageEffect(this.renderer);
+        const { downsampledTexture, blurredTexture } = blur.process(texture0);
+        magicMask.setTexture0(blurredTexture);
+      } else {
+        magicMask.setTexture0(texture0);
+      }
 
-      magicMask.setTexture0(blurredTexture);
       magicMask.setTexture1(texture1);
       magicMask.setMaskMode(MaskMode.Texture);
       magicMask.setCircleRadius(0.1);
