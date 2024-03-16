@@ -2,11 +2,15 @@ import { CanvasTexture } from "three";
 import { Painter } from "./Painter";
 
 export class MagicMaskPainter extends Painter {
+  public static debug: boolean = false;
   public canvasTexture: CanvasTexture;
 
   constructor(width: number, height: number) {
     super(width, height);
     this.canvasTexture = new CanvasTexture(this.canvas);
+    if (MagicMaskPainter.debug) {
+      document.body.appendChild(this.canvas);
+    }
   }
 
   public get normalizedRadius() {
@@ -29,9 +33,13 @@ export class MagicMaskPainter extends Painter {
     this.forceUpdate();
   }
 
-  public clearBlack() {
-    super.clearBlack();
-    this.forceUpdate();
+  public resize(width: number, height: number) {
+    const canvas = this.canvas;
+    canvas.width = Math.floor(width);
+    canvas.height = Math.floor(height);
+
+    this.canvasTexture.dispose();
+    this.canvasTexture = new CanvasTexture(canvas);
   }
 
   private forceUpdate() {

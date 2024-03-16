@@ -9,8 +9,9 @@ export class Painter {
 
   constructor(width: number, height: number) {
     this._canvas = document.createElement("canvas");
+    this._canvas.width = width;
+    this._canvas.height = height;
     this._ctx = this._canvas.getContext("2d")!;
-    this.resize(width, height);
 
     this._radius = 100;
     this._smoothness = 10;
@@ -34,11 +35,6 @@ export class Painter {
 
   public set smoothness(value: number) {
     this._smoothness = value;
-  }
-
-  public resize(width: number, height: number) {
-    this._canvas.width = width;
-    this._canvas.height = height;
   }
 
   public circleAt(x: number, y: number) {

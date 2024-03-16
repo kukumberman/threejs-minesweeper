@@ -37,8 +37,6 @@ export class PlaneWithMagicMask {
   private _material!: THREE.ShaderMaterial;
   private _sceneObject!: THREE.Mesh;
 
-  private _texture0!: THREE.Texture;
-  private _texture1!: THREE.Texture;
   private painter = new MagicMaskPainter(1, 1);
 
   public get sceneObject() {
@@ -53,10 +51,9 @@ export class PlaneWithMagicMask {
       vertexShader: ShaderManager.baseVertexShaderSource,
       fragmentShader: fragmentShaderSource,
       uniforms: {
-        u_texture_0: { value: this._texture0 },
-        u_texture_1: { value: this._texture1 },
-        u_mask: { value: this.painter.canvasTexture },
-        u_background: { value: undefined },
+        u_texture_0: { value: null },
+        u_texture_1: { value: null },
+        u_mask: { value: null },
         u_mouse01: { value: [0.5, 0.5] },
         u_props: {
           value: {
@@ -83,12 +80,10 @@ export class PlaneWithMagicMask {
   }
 
   public setTexture0(texture: THREE.Texture) {
-    this._texture0 = texture;
     this.setTextureByKey("u_texture_0", texture);
   }
 
   public setTexture1(texture: THREE.Texture) {
-    this._texture1 = texture;
     this.setTextureByKey("u_texture_1", texture);
   }
 
@@ -165,5 +160,7 @@ export class PlaneWithMagicMask {
     this.painter.clearBlack();
 
     this.painter.normalizedRadius = this.getCircleRadius();
+
+    this._material.uniforms["u_mask"].value = this.painter.canvasTexture;
   }
 }

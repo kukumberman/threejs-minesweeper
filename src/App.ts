@@ -707,7 +707,7 @@ export default class App {
     this.magicMask = magicMask;
 
     const mesh = magicMask.sceneObject;
-    mesh.position.set(0, 1.6, -0.49);
+    mesh.position.set(0, 1.6, -0.99);
     mesh.layers.enable(RAYCAST_LAYER);
     this.scene.add(mesh);
 
@@ -731,6 +731,15 @@ export default class App {
       } else {
         magicMask.setTexture0(texture0);
       }
+
+      const imageWidth = texture0.image.width;
+      const imageHeight = texture0.image.height;
+      const aspect = imageWidth / imageHeight;
+      const worldHeight = 1;
+      const worldWidth = aspect * worldHeight;
+
+      magicMask.setTextureResolution(imageWidth, imageHeight);
+      magicMask.setWorldSize(worldWidth, worldHeight);
 
       magicMask.setTexture1(texture1);
       magicMask.setMaskMode(MaskMode.Texture);
@@ -862,11 +871,15 @@ export default class App {
     ImGui.Text(`Triangles: ${io.MetricsRenderIndices / 3}`);
 
     ImGui.BulletText(`THREE ${THREE.REVISION}`);
+    ImGui.Text("info.render");
     ImGui.Text(`Drawcalls: ${this.renderer.info.render.calls}`);
     ImGui.Text(`Frame: ${this.renderer.info.render.frame}`);
     ImGui.Text(`Lines: ${this.renderer.info.render.lines}`);
     ImGui.Text(`Points: ${this.renderer.info.render.points}`);
     ImGui.Text(`Triangles: ${this.renderer.info.render.triangles}`);
+    ImGui.Text("info.memory");
+    ImGui.Text(`Geometries: ${this.renderer.info.memory.geometries}`);
+    ImGui.Text(`Textures: ${this.renderer.info.memory.textures}`);
 
     if (/* this.renderer.xr.isPresenting */ true) {
       const camera = this.activeCamera();
