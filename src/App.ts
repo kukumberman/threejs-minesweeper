@@ -6,8 +6,8 @@ import MinesweeperService from "./core/minesweeper/MinesweeperService";
 import { MinesweeperState } from "./core/minesweeper/enums";
 import skybox from "/Sky_Anime_03_Day_a.png";
 import * as ImGui from "./imgui-js/imgui";
-import { ImGuiInstance } from "./imgui/ImGuiInstance";
-import { ImguiPlane } from "./core/ImguiPlane";
+import { ImguiPlaneUtility } from "./core/imgui/ImguiPlaneUtility";
+import { BaseImguiPlane, ThreeImguiRenderer } from "./core/imgui/ThreeImguiRenderer";
 import { imguiMinesweeperGrid } from "./core/minesweeper/imgui";
 import { getEulerRotation, prettyEuler, prettyVector3 } from "./core/utils";
 import { WireframeFactory } from "./core/WireframeFactory";
@@ -78,8 +78,8 @@ export default class App {
 
   private service!: MinesweeperService;
 
-  private imguiPlane!: ImguiPlane;
-  private imguiPlaneTemp!: ImguiPlane;
+  private imguiPlane!: BaseImguiPlane;
+  private imguiPlaneTemp!: BaseImguiPlane;
   private renderImguiTemp: boolean = true;
 
   private imguiMinesweeperProps: MinesweeperImGuiProps = {
@@ -165,8 +165,6 @@ export default class App {
     new ShaderManager().installCustomChunks();
 
     this.setupScene();
-
-    this.setMousePosition(0, 0);
   }
 
   public mount(container: HTMLElement) {
@@ -295,7 +293,7 @@ export default class App {
       this.processRaycast();
     }
 
-    if (ImGuiInstance.isReady) {
+    if (true) {
       this.processIntersectionWithImguiPlane((imguiPlane) => {
         const x = this.mousePositionOverPlane01.x;
         const y = 1 - this.mousePositionOverPlane01.y;
@@ -335,9 +333,7 @@ export default class App {
     this.deltaTime = this.clock.getDelta();
     const ms = this.clock.elapsedTime * 1000;
 
-    // todo: performance problem, dont use CanvasTexture?
-    this.imguiPlane.render(ms);
-    this.imguiPlaneTemp.render(ms);
+    ThreeImguiRenderer.Instance.render(ms);
 
     if (!this.renderer.xr.isPresenting && this.standaloneGamepad !== null) {
       this.handleStandaloneGamepad(this.standaloneGamepad);
@@ -556,9 +552,9 @@ export default class App {
     console.log("exit", object.id);
   }
 
-  private processIntersectionWithImguiPlane(action: (arg: ImguiPlane) => void) {
+  private processIntersectionWithImguiPlane(action: (arg: BaseImguiPlane) => void) {
     if (this.intersection !== null) {
-      const imguiPlane = ImguiPlane.Cast(this.intersection.object);
+      const imguiPlane = ImguiPlaneUtility.Cast(this.intersection.object);
       if (imguiPlane !== null) {
         action(imguiPlane);
         return true;
@@ -675,38 +671,33 @@ export default class App {
   }
 
   private async createImguiPlane() {
-    ImguiPlane.LAYER = RAYCAST_LAYER;
+    ThreeImguiRenderer.Instance = new ThreeImguiRenderer(false);
 
-    this.imguiPlane = new ImguiPlane();
+    this.imguiPlane = ThreeImguiRenderer.Instance.instantiatePlane();
     this.imguiPlane.createMesh();
-    this.imguiPlane.setRenderSize(500, 500);
-    this.imguiPlane.setDisplayArea(0, 0, 500, 500);
+    this.imguiPlane.name = "Debug##0";
+    this.imguiPlane.setDisplayArea(0, 0, 300, 500);
 
-    this.imguiPlane.position.set(this.imguiPlane.width * 0.5, 1.6, -0.5);
+    this.imguiPlane.sceneObject.position.set(0.5, 1.6, -0.4);
+    this.imguiPlane.sceneObject.layers.enable(RAYCAST_LAYER);
     this.scene.add(this.imguiPlane.sceneObject);
 
-    this.imguiPlaneTemp = new ImguiPlane();
+    this.imguiPlaneTemp = ThreeImguiRenderer.Instance.instantiatePlane();
     this.imguiPlaneTemp.createMesh();
-    this.imguiPlaneTemp.setRenderSize(300, 300);
-    this.imguiPlaneTemp.setDisplayArea(0, 0, 300, 300);
+    this.imguiPlaneTemp.name = "Minesweeper##0";
+    this.imguiPlaneTemp.setDisplayArea(300, 0, 350, 400);
 
-    this.imguiPlaneTemp.position.set(-0.5, 1.6, -0.5);
+    this.imguiPlaneTemp.sceneObject.position.set(-0.5, 1.6, -0.4);
+    this.imguiPlaneTemp.sceneObject.layers.enable(RAYCAST_LAYER);
     this.scene.add(this.imguiPlaneTemp.sceneObject);
     this.imguiPlaneTemp.sceneObject.visible = this.renderImguiTemp;
 
-    await ImGuiInstance.setup();
+    await ThreeImguiRenderer.initImgui();
+    ThreeImguiRenderer.Instance.init();
 
     this.imguiPlane.init(this.imguiRenderFunction.bind(this));
     this.imguiPlaneTemp.init(() => {
-      let windowFlags = 0;
-      windowFlags |= ImGui.WindowFlags.AlwaysAutoResize;
-
-      ImGui.SetNextWindowPos(new ImGui.ImVec2(0, 0), ImGui.Cond.Once);
-
-      const io = ImGui.GetIO();
-      ImGui.Begin("Test");
-      ImGui.Text(`MousePos: (${io.MousePos.x}, ${io.MousePos.y})`);
-      ImGui.End();
+      this.drawImguiMinesweeperWindow(this.imguiMinesweeperProps, this.service);
     });
   }
 
@@ -857,15 +848,8 @@ export default class App {
     return index;
   }
 
-  private imguiRenderFunction(instance: ImGuiInstance, time: number) {
+  private imguiRenderFunction(time: number) {
     const io = ImGui.GetIO();
-    let windowFlags = 0;
-    windowFlags |= ImGui.WindowFlags.AlwaysAutoResize;
-    windowFlags |= ImGui.WindowFlags.NoCollapse;
-
-    ImGui.SetNextWindowPos(new ImGui.ImVec2(0, 0), ImGui.Cond.Once);
-
-    ImGui.Begin("Title", null, windowFlags);
 
     ImGui.BulletText("Imgui");
     ImGui.Text(`Version: ${ImGui.GetVersion()}`);
@@ -917,22 +901,11 @@ export default class App {
       this.imguiPlaneTemp.sceneObject.visible = this.renderImguiTemp;
     }
 
-    ImGui.End();
-
-    this.drawImguiMinesweeperWindow(this.imguiMinesweeperProps, this.service);
-
     const color = ImGui.ColorConvertFloat4ToU32(new ImGui.ImVec4(1, 1, 1, 1));
     ImGui.GetForegroundDrawList().AddCircleFilled(io.MousePos, 5, color);
   }
 
   private drawImguiMinesweeperWindow(props: MinesweeperImGuiProps, service: MinesweeperService) {
-    let windowFlags = 0;
-    windowFlags |= ImGui.WindowFlags.AlwaysAutoResize;
-
-    const open = ImGui.Begin("Minesweeper", null, windowFlags);
-    if (!open) {
-      return;
-    }
     ImGui.SliderInt("Width", (_ = props.Width) => (props.Width = _), 2, 20);
     ImGui.SliderInt("Height", (_ = props.Height) => (props.Height = _), 2, 20);
     ImGui.SliderInt("Bomb count", (_ = props.BombCount) => (props.BombCount = _), 2, 20);
@@ -982,7 +955,6 @@ export default class App {
 
     ImGui.Dummy(new ImGui.ImVec2(0, 10));
     imguiMinesweeperGrid(service);
-    ImGui.End();
   }
 
   private updateShadedWireframeMode() {

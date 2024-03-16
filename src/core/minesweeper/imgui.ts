@@ -3,10 +3,13 @@ import MinesweeperService from "./MinesweeperService";
 import { minesweeperColors } from "./utils";
 
 export function imguiMinesweeperGrid(service: MinesweeperService) {
+  const scrollHeight = ImGui.GetScrollY();
+
   const padding = 4;
   const windowPos = ImGui.GetWindowPos();
   const cursorPos = ImGui.GetCursorPos();
   const topLeft = new ImGui.ImVec2(windowPos.x + cursorPos.x - padding, windowPos.y + cursorPos.y - padding);
+  topLeft.y -= scrollHeight;
   const bottomRight = new ImGui.ImVec2(topLeft.x, topLeft.y);
 
   let right = 0;
@@ -39,6 +42,7 @@ export function imguiMinesweeperGrid(service: MinesweeperService) {
   bottomRight.x = topLeft.x + right;
   bottomRight.y = windowPos.y + ImGui.GetCursorPos().y;
   bottomRight.x -= padding;
+  bottomRight.y -= scrollHeight;
   const color = ImGui.ColorConvertFloat4ToU32(new ImGui.ImVec4(1, 1, 1, 1));
   ImGui.GetWindowDrawList().AddRect(topLeft, bottomRight, color);
 }

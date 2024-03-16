@@ -3,6 +3,7 @@ import * as ImGui from "../imgui-js/imgui";
 import { FrameRenderAction, ImGuiInstance } from "../imgui/ImGuiInstance";
 import { mouse_button_map } from "../imgui/imgui_constants";
 
+// this is legacy version which I do not use anymore due to performance problems in VR
 // todo: fix (remove) @ts-ignore
 
 export class ImguiPlane {
