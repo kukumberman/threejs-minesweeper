@@ -38,4 +38,11 @@ void calculateBackgroundSize(vec2 imageSize, vec2 screenSize, int type, out vec4
     result.z = w;
     result.w = screenSize.y;
   }
+
+  if (imageRatio == screenRatio) {
+    result.x = 0.0;
+    result.y = 0.0;
+    result.z = screenSize.x;
+    result.w = screenSize.y;
+  }
 }
