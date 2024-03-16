@@ -10,7 +10,6 @@ import { ImguiPlaneUtility } from "./core/imgui/ImguiPlaneUtility";
 import { BaseImguiPlane, ThreeImguiRenderer } from "./core/imgui/ThreeImguiRenderer";
 import { imguiMinesweeperGrid } from "./core/minesweeper/imgui";
 import { getEulerRotation, prettyEuler, prettyVector3 } from "./core/utils";
-import { WireframeFactory } from "./core/WireframeFactory";
 import { MinesweeperPlane } from "./core/minesweeper/MinesweeperPlane";
 import { FirstPersonLocomotion } from "./core/FirstPersonLocomotion";
 import { MaskMode, PlaneWithMagicMask } from "./core/PlaneWithMagicMask";
@@ -18,6 +17,7 @@ import { ShaderManager } from "./core/ShaderManager";
 import { SimpleKeyboard } from "./SimpleKeyboard";
 import { BlurImageEffect } from "./core/BlurImageEffect";
 import { PlaneWithGrabPass } from "./core/interactive/PlaneWithGrabPass";
+import { SceneView } from "./core/SceneView";
 
 type XRControllerEvent = {
   type: string;
@@ -93,15 +93,7 @@ export default class App {
   private isPainting = false;
   private paintMode = true;
 
-  // todo: display "Shading Mode" as enum
-  private shadedWireframe: boolean = false;
-  private shadedWireframeFactory = new WireframeFactory({
-    depthTest: true,
-    color: new THREE.Color(0, 0, 0),
-    transparent: true,
-    opacity: 0.5,
-  });
-
+  private sceneView!: SceneView;
   private standaloneGamepad: GamepadWrapper | null = null;
   private firstPersonLocomotion!: FirstPersonLocomotion;
 
@@ -604,7 +596,7 @@ export default class App {
     this.intersectionDebugObject.scale.setScalar(0.01);
     this.scene.add(this.intersectionDebugObject);
 
-    this.updateShadedWireframeMode();
+    this.sceneView = new SceneView(this.scene);
 
     this.raycaster.layers.disableAll();
     this.raycaster.layers.enable(RAYCAST_LAYER);
@@ -906,9 +898,12 @@ export default class App {
     }
 
     ImGui.BulletText("Shading Mode");
-    if (ImGui.Checkbox("Shaded Wireframe", (_ = this.shadedWireframe) => (this.shadedWireframe = _))) {
-      this.updateShadedWireframeMode();
-    }
+    ImGui.Combo(
+      "##Shading Mode",
+      (_ = this.sceneView.cameraMode) => (this.sceneView.cameraMode = _),
+      SceneView.DrawModeDisplayNames,
+      SceneView.DrawModeDisplayNames.length
+    );
 
     if (ImGui.Checkbox("renderImguiTemp", (_ = this.renderImguiTemp) => (this.renderImguiTemp = _))) {
       this.imguiPlaneTemp.sceneObject.visible = this.renderImguiTemp;
@@ -968,24 +963,6 @@ export default class App {
 
     ImGui.Dummy(new ImGui.ImVec2(0, 10));
     imguiMinesweeperGrid(service);
-  }
-
-  private updateShadedWireframeMode() {
-    // todo: listen to scene hierarchy events (currently not supported)
-    if (this.shadedWireframe) {
-      this.scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          obj.add(this.shadedWireframeFactory.create(obj.geometry));
-        }
-      });
-    } else {
-      this.scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh) {
-          const wireframe = obj.getObjectByName(WireframeFactory.ObjectName);
-          wireframe?.removeFromParent();
-        }
-      });
-    }
   }
 
   private vibrateAllControllers(intensity01: number, durationMs: number) {
