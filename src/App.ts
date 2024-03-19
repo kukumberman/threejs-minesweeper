@@ -588,6 +588,7 @@ export default class App {
     this.createControllers();
     this.createImguiPlane();
     this.createMagicMask();
+    this.createPlaneWithGrabPass();
 
     this.intersectionDebugObject = new THREE.Mesh(
       new THREE.RingGeometry(0.4, 0.5),
@@ -741,7 +742,9 @@ export default class App {
       console.error("Failed to create magic mask");
       console.error(configText);
     }
+  }
 
+  private createPlaneWithGrabPass() {
     const p = new PlaneWithGrabPass();
     p.createMesh();
     p.sceneObject.position.set(0.25, 1.6, -0.48);
